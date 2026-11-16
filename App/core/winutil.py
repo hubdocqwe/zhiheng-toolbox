@@ -3,6 +3,7 @@ from __future__ import annotations
 import ctypes
 import logging
 import os
+import shutil
 import subprocess
 import threading
 import time
@@ -707,15 +708,194 @@ def shell_execute_runas(file: str, params: str = "", cwd: str = "") -> int:
     return pid
 
 
+# Chromium 内核浏览器（--app 支持因厂商而异；不支持时最多退回普通窗口）。
+_CHROMIUM_EXE_NAMES = {
+    "msedge.exe", "chrome.exe", "brave.exe", "brave-browser.exe",
+    "chromium.exe", "vivaldi.exe", "opera.exe",
+    "360se.exe", "360chrome.exe", "qqbrowser.exe", "sogouexplorer.exe",
+    "liebao.exe", "maxthon.exe", "2345explorer.exe", "baidubrowser.exe",
+    "ucbrowser.exe",
+}
+
+
+def _exe_from_command(command: str | None) -> Path | None:
+    """从注册表 shell\\open\\command 里取出可执行文件路径。"""
+    if not command:
+        return None
+    text = str(command).strip()
+    if text.startswith('"'):
+        end = text.find('"', 1)
+        exe = text[1:end] if end > 0 else text.strip('"')
+    else:
+        exe = text.split(None, 1)[0]
+    exe = os.path.expandvars(exe.strip())
+    if not exe:
+        return None
+    path = Path(exe)
+    if path.is_file():
+        return path
+    found = shutil.which(exe)
+    return Path(found) if found else None
+
+
+def _registry_value(root: int, subkey: str, name: str = "") -> str | None:
+    if not IS_WINDOWS:
+        return None
+    try:
+        import winreg
+        with winreg.OpenKey(root, subkey) as key:
+            value, _ = winreg.QueryValueEx(key, name)
+        return str(value) if value else None
+    except Exception:
+        return None
+
+
+def _app_paths_executable(exe_name: str) -> Path | None:
+    """查 App Paths（HKLM/HKCU，含 WOW6432Node）定位浏览器。"""
+    if not IS_WINDOWS:
+        return None
+    try:
+        import winreg
+        roots = (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE)
+        bases = (
+            r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths",
+            r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths",
+        )
+        for root in roots:
+            for base in bases:
+                value = _registry_value(root, base + "\\" + exe_name, "")
+                path = _exe_from_command(value)
+                if path:
+                    return path
+    except Exception:
+        pass
+    found = shutil.which(exe_name)
+    return Path(found) if found else None
+
+
 def edge_executable() -> Path | None:
-    """Locate the bundled-in-Windows Edge browser, or None when absent."""
+    """Locate Microsoft Edge, including per-user and non-standard installs."""
     if not IS_WINDOWS:
         return None
     candidates = [
         Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")) / "Microsoft" / "Edge" / "Application" / "msedge.exe",
         Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")) / "Microsoft" / "Edge" / "Application" / "msedge.exe",
+        # 32 位进程的 %ProgramFiles% 会被重定向，显式补上两个真实路径。
+        Path(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"),
+        Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "Edge" / "Application" / "msedge.exe",
     ]
-    return next((p for p in candidates if p.is_file()), None)
+    for path in candidates:
+        if path.is_file():
+            return path
+    return _app_paths_executable("msedge.exe")
+
+
+def default_browser_executable() -> Path | None:
+    """Return the executable registered for http:// in the current user."""
+    if not IS_WINDOWS:
+        return None
+    try:
+        import winreg
+        prog_id = _registry_value(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice",
+            "ProgId",
+        )
+        if not prog_id:
+            return None
+        command = _registry_value(
+            winreg.HKEY_CURRENT_USER,
+            "Software\\Classes\\" + prog_id + "\\shell\\open\\command",
+            "",
+        )
+        if not command:
+            command = _registry_value(
+                winreg.HKEY_CLASSES_ROOT,
+                prog_id + "\\shell\\open\\command",
+                "",
+            )
+        return _exe_from_command(command)
+    except Exception:
+        return None
+
+
+def is_chromium_browser(path: Path | None) -> bool:
+    return bool(path) and path.name.lower() in _CHROMIUM_EXE_NAMES
+
+
+def _chromium_candidates() -> list[Path]:
+    if not IS_WINDOWS:
+        return []
+    local = Path(os.environ.get("LOCALAPPDATA", ""))
+    roots = [
+        Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")),
+        Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")),
+        Path(r"C:\Program Files"),
+        Path(r"C:\Program Files (x86)"),
+        local,
+    ]
+    rels = [
+        ("Microsoft/Edge/Application/msedge.exe", roots),
+        ("Google/Chrome/Application/chrome.exe", roots),
+        ("BraveSoftware/Brave-Browser/Application/brave.exe", roots),
+        ("Chromium/Application/chrome.exe", [local] + roots),
+        ("Vivaldi/Application/vivaldi.exe", roots),
+        ("Programs/Opera/opera.exe", [local] + roots),
+    ]
+    out: list[Path] = []
+    seen: set[str] = set()
+    for rel, bases in rels:
+        for base in bases:
+            path = base / rel
+            key = str(path).lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            if path.is_file():
+                out.append(path)
+    return out
+
+
+def app_window_executable() -> Path | None:
+    """Pick a Chromium browser able to open a chromeless --app window.
+
+    Order: Edge first (existing look), then the user's default browser when it
+    is Chromium-based, then any other known Chromium install.
+    """
+    if not IS_WINDOWS:
+        return None
+    edge = edge_executable()
+    if edge:
+        return edge
+    default = default_browser_executable()
+    if is_chromium_browser(default):
+        return default
+    for path in _chromium_candidates():
+        if path.name.lower() != "msedge.exe":
+            return path
+    for name in ("chrome.exe", "brave.exe", "brave-browser.exe",
+                 "vivaldi.exe", "opera.exe", "chromium.exe"):
+        path = _app_paths_executable(name)
+        if path:
+            return path
+    return None
+
+
+def browser_profile_prefix(path: Path | None) -> str:
+    """每个浏览器用独立的 user-data-dir，避免 Edge/Chrome 互相抢锁。"""
+    name = path.name.lower() if path else ""
+    if name == "msedge.exe":
+        return "edge-profile"
+    if name in {"chrome.exe", "chromium.exe"}:
+        return "chrome-profile"
+    if name in {"brave.exe", "brave-browser.exe"}:
+        return "brave-profile"
+    if name == "vivaldi.exe":
+        return "vivaldi-profile"
+    if name == "opera.exe":
+        return "opera-profile"
+    return "browser-profile"
 
 
 def ensure_root_launcher() -> bool:
@@ -759,8 +939,8 @@ def ensure_root_launcher() -> bool:
     except Exception:
         return False
 
-def kill_profile_edge() -> int:
-    """Terminate leftover msedge processes holding the toolbox Edge profile.
+def kill_profile_browser(exe_name: str = "msedge.exe") -> int:
+    """Terminate leftover browser processes holding a toolbox app profile.
 
     A browser left behind by a forced close (or by a launch from another
     session) holds the profile's singleton without any visible window; new
@@ -769,11 +949,18 @@ def kill_profile_edge() -> int:
     """
     if not IS_WINDOWS:
         return 0
+    allowed = {
+        "msedge.exe", "chrome.exe", "brave.exe", "brave-browser.exe",
+        "chromium.exe", "vivaldi.exe", "opera.exe",
+    }
+    name = (exe_name or "msedge.exe").lower()
+    if name not in allowed:
+        name = "msedge.exe"
     killed = 0
     createflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     try:
         ps = (
-            "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | "
+            "Get-CimInstance Win32_Process -Filter \"Name='" + name + "'\" | "
             "Where-Object { $_.CommandLine -like '*ZHSS-Toolbox*' } | "
             "ForEach-Object { $_.ProcessId }"
         )
@@ -796,29 +983,35 @@ def kill_profile_edge() -> int:
     return killed
 
 
-def open_url_window(target: str) -> bool:
-    """Open `target` in an Edge app window matching the toolbox look.
+def kill_profile_edge() -> int:
+    """Backward-compatible helper for the Edge-only code path."""
+    return kill_profile_browser("msedge.exe")
 
-    Reuses the toolbox's themed Edge profile so the window joins the same
+
+def open_url_window(target: str) -> bool:
+    """Open `target` in a chromeless app window of Edge or another Chromium browser.
+
+    Reuses the toolbox's themed browser profile so the window joins the same
     browser process.  Returns False (caller falls back to the default browser)
-    when Edge is missing or the launch fails.
+    when no Chromium browser is available or the launch fails.
     """
     if not IS_WINDOWS:
         return False
-    edge = edge_executable()
-    if not edge:
+    browser = app_window_executable()
+    if not browser:
         return False
     try:
         # Lazy import: winutil must stay dependency-free at module load time.
         from . import config
         theme = str((config.load_settings().get("app") or {}).get("theme") or "system").strip().lower()
-        profile_name = {"light": "edge-profile-light", "dark": "edge-profile-dark"}.get(
-            theme, "edge-profile-system")
-        profile = Path(os.environ.get("LOCALAPPDATA", str(paths.DATA_DIR))) / "ZHSS-Toolbox" / profile_name
+        suffix = {"light": "light", "dark": "dark"}.get(theme, "system")
+        profile_root = Path(os.environ.get("LOCALAPPDATA") or os.environ.get("TEMP")
+                            or str(Path.home())) / "ZHSS-Toolbox"
+        profile = profile_root / (browser_profile_prefix(browser) + "-" + suffix)
         profile.mkdir(parents=True, exist_ok=True)
-        # No force flags (same reason as launch_edge_window): they pin the
+        # No force flags (same reason as launch_app_window): they pin the
         # process color scheme and break system-theme sync.
-        argv = [str(edge), "--app", target, "--user-data-dir", str(profile),
+        argv = [str(browser), "--app=" + target, "--user-data-dir=" + str(profile),
                 "--no-first-run", "--no-default-browser-check"]
         subprocess.Popen(argv, shell=False)
         return True

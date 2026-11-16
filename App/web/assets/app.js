@@ -1645,9 +1645,10 @@
       '</div></div>' +
       '<div class="form-section"><div class="form-section-title">启动</div>' +
         '<div class="form-grid" style="margin-bottom:10px"><div class="field"><label>窗口模式</label><select id="set-shell">' +
-          '<option value="edge"' + (app.shell !== 'auto' ? ' selected' : '') + '>Edge 应用窗口（推荐，无地址栏）</option>' +
+          '<option value="edge"' + (app.shell !== 'auto' ? ' selected' : '') + '>应用窗口（Edge / 默认 Chromium 浏览器，无地址栏）</option>' +
           '<option value="auto"' + (app.shell === 'auto' ? ' selected' : '') + '>自动（pywebview，需要 .NET）</option>' +
         '</select></div></div>' +
+        '<div class="hint" style="margin-top:4px">优先使用 Edge；未安装时自动改用系统默认的 Chromium 内核浏览器（Chrome / Brave / Vivaldi 等），仍没有才回退普通浏览器窗口。</div>' +
         '<div class="check-row"><input type="checkbox" id="set-console"' + (launch.keep_console !== false ? ' checked' : '') + '><label for="set-console">命令行工具退出后保留控制台窗口</label></div>' +
         '<div class="hint" style="margin-top:6px">Python / Java / EXE 的命令行窗口会停留在最后一行，方便查看输出。</div>' +
         '<div class="check-row" style="margin-top:8px"><input type="checkbox" id="set-close-guard"' + (app.close_guard !== false ? ' checked' : '') + '><label for="set-close-guard">点右上角关闭按钮时，先弹出退出选择</label></div>' +

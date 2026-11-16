@@ -45,7 +45,7 @@ by：沐青序
 | 特性 | 说明 |
 |------|------|
 | 便携运行时 | 内置 Python 3.12 + Java 8/11/17/21 + JavaFX 17，工具零配置启动 |
-| 界面 | 本地 HTTP 服务 + Edge 应用窗口（无地址栏），无联网要求、无外部依赖 |
+| 界面 | 本地 HTTP 服务 + Chromium 应用窗口（优先 Edge；无 Edge 时用默认 Chromium 浏览器；无地址栏），无联网要求、无外部依赖 |
 | 工具类型 | 自动识别 exe / jar / py / bat / ps1 / vbs / lnk / url 八类，jar 自动匹配 Java 版本 |
 | 进程管理 | Job Object 绑定进程树，"停止"可连 Electron 脱管子进程一起结束 |
 | 管理员运行 | 一键 UAC 提权启动；提权进程同样支持一键停止（提权 taskkill） |
@@ -85,7 +85,7 @@ cd 'C:\Users\demo\Desktop\智恒工具箱'
 ├─ CHANGELOG.md          更新日志
 ├─ VERSION               版本号
 ├─ App\                  程序本体
-│  ├─ app.py             入口：HTTP 服务 / 单实例 / 关闭守卫 / Edge 窗口
+│  ├─ app.py             入口：HTTP 服务 / 单实例 / 关闭守卫 / 应用窗口
 │  ├─ core\              后端核心模块
 │  │   paths.py            路径与变量解析（%TOOLBOX_ROOT% 等）
 │  │   config.py           配置读写（mtime 缓存 + 写锁）
@@ -120,7 +120,7 @@ cd 'C:\Users\demo\Desktop\智恒工具箱'
    webshell\  scan\  proxy\  exploit\  ops\  other\
 ```
 
-> `App\vendor\` 为内置第三方依赖（bottle / pythonnet / pywebview 等），Edge 模式下仅 pywebview 回退时使用，迁移包默认不含。
+> `App\vendor\` 为内置第三方依赖（bottle / pythonnet / pywebview 等），应用窗口模式下仅 pywebview 回退时使用，迁移包默认不含。
 
 ---
 
@@ -199,7 +199,7 @@ cd 'C:\Users\demo\Desktop\智恒工具箱'
 
 ### 4.10 网页工具
 
-url 类型工具用 **Edge 应用窗口**打开（与工具箱同风格、无地址栏）；未安装 Edge 时回退默认浏览器。
+url 类型工具用 **Chromium 应用窗口**打开（与工具箱同风格、无地址栏）：优先 Edge；没有 Edge 时使用系统默认的 Chromium 内核浏览器（Chrome / Brave / Vivaldi 等）；默认浏览器不支持应用模式时才回退普通浏览器窗口。
 
 ---
 
@@ -254,7 +254,7 @@ url 类型工具用 **Edge 应用窗口**打开（与工具箱同风格、无地
 
 ## 九、运行环境要求
 
-- Windows 10 / 11（Edge 用于界面窗口；没有 Edge 时界面回退默认浏览器）
+- Windows 10 / 11（界面窗口优先 Edge；没有 Edge 时使用默认的 Chromium 内核浏览器，仍没有才回退普通浏览器窗口）
 - 无需安装 Python / Java / .NET（`shell=auto` 的 pywebview 模式才需要 .NET，默认不用）
 - 全部数据本地存储，不联网、不上传
 

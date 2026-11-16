@@ -178,71 +178,73 @@ class Handler(BaseHTTPRequestHandler):
         self._handle("DELETE")
 
 
-def _theme_profile_name(theme: str) -> str:
+def _profile_suffix(theme: str) -> str:
     value = str(theme or "system").strip().lower()
-    if value == "light":
-        return "edge-profile-light"
-    if value == "dark":
-        return "edge-profile-dark"
-    return "edge-profile-system"
+    return value if value in {"light", "dark"} else "system"
 
 
-def _edge_profile_path(theme: str = "system") -> Path:
+def _browser_profile_path(browser: Path, theme: str = "system") -> Path:
+    prefix = winutil.browser_profile_prefix(browser)
     profile_root = Path(os.environ.get("LOCALAPPDATA", str(paths.DATA_DIR))) / "ZHSS-Toolbox"
     profile_root.mkdir(parents=True, exist_ok=True)
-    profile = profile_root / _theme_profile_name(theme)
+    profile = profile_root / f"{prefix}-{_profile_suffix(theme)}"
     profile.mkdir(parents=True, exist_ok=True)
     return profile
 
 
-def _prepare_edge_profile(theme: str = "system") -> Path:
+def _prepare_browser_profile(browser: Path, theme: str = "system") -> Path:
+    prefix = winutil.browser_profile_prefix(browser)
     profile_root = Path(os.environ.get("LOCALAPPDATA", str(paths.DATA_DIR))) / "ZHSS-Toolbox"
     profile_root.mkdir(parents=True, exist_ok=True)
     # Keep one stable profile per theme mode so each mode keeps its state.
-    keep = {"edge-profile-system", "edge-profile-light", "edge-profile-dark"}
-    for old in profile_root.glob("edge-profile-*"):
+    keep = {f"{prefix}-system", f"{prefix}-light", f"{prefix}-dark"}
+    for old in profile_root.glob(f"{prefix}-*"):
         if old.name not in keep:
             shutil.rmtree(old, ignore_errors=True)
-    profile = _edge_profile_path(theme)
+    profile = _browser_profile_path(browser, theme)
     # Reset only the persisted window placement.  Previously this deleted the
     # whole Preferences/Local State files, which also wiped Edge's first-run
     # markers — Edge 157+ then re-showed its "default browser welcome"
     # campaign page next to the toolbox window on every launch.
-    prefs = profile / "Preferences"
-    try:
-        data = json.loads(prefs.read_text(encoding="utf-8"))
-        if isinstance(data, dict):
-            changed = False
-            if "window_placement" in data:
-                data.pop("window_placement")
-                changed = True
-            browser = data.get("browser")
-            if isinstance(browser, dict) and "window_placement" in browser:
-                browser.pop("window_placement")
-                changed = True
-            if changed:
-                prefs.write_text(json.dumps(data), encoding="utf-8")
-    except Exception:
-        pass
-    shutil.rmtree(profile / "Sessions", ignore_errors=True)
+    for prefs in (profile / "Preferences", profile / "Default" / "Preferences"):
+        try:
+            data = json.loads(prefs.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                changed = False
+                if "window_placement" in data:
+                    data.pop("window_placement")
+                    changed = True
+                browser_cfg = data.get("browser")
+                if isinstance(browser_cfg, dict) and "window_placement" in browser_cfg:
+                    browser_cfg.pop("window_placement")
+                    changed = True
+                if changed:
+                    prefs.write_text(json.dumps(data), encoding="utf-8")
+        except Exception:
+            pass
+    for sessions in (profile / "Sessions", profile / "Default" / "Sessions"):
+        shutil.rmtree(sessions, ignore_errors=True)
     return profile
 
 
-def launch_edge_window(url: str, reset_profile: bool = True) -> subprocess.Popen | None:
-    """Open an Edge app window for `url`, or return None when Edge is missing."""
-    edge = winutil.edge_executable()
-    if not edge:
+def launch_app_window(url: str, reset_profile: bool = True,
+                      browser: Path | None = None) -> subprocess.Popen | None:
+    """Open a chromeless app window; Edge first, else another Chromium browser."""
+    browser = browser or winutil.app_window_executable()
+    if not browser:
         return None
     settings = config.load_settings()
     theme = str((settings.get("app") or {}).get("theme") or "system").strip().lower()
-    # When adopting an existing server, Edge may still be running with this
-    # profile; do not delete its state files out from under it.
-    profile = _prepare_edge_profile(theme) if reset_profile else _edge_profile_path(theme)
+    # When adopting an existing server, the browser may still be running with
+    # this profile; do not delete its state files out from under it.
+    profile = (_prepare_browser_profile(browser, theme) if reset_profile
+               else _browser_profile_path(browser, theme))
     win_w, win_h, win_x, win_y = default_window_geometry()
-    log.info("window geometry %sx%s at %s,%s", win_w, win_h, win_x, win_y)
+    log.info("app window via %s, geometry %sx%s at %s,%s",
+             browser.name, win_w, win_h, win_x, win_y)
     light = winutil.theme_is_light(theme)
     args = [
-        str(edge),
+        str(browser),
         f"--app={url}",
         f"--window-size={win_w},{win_h}",
         f"--window-position={win_x},{win_y}",
@@ -254,10 +256,10 @@ def launch_edge_window(url: str, reset_profile: bool = True) -> subprocess.Popen
         "--disable-features=msEdgeSidebarV2,Windows10CustomTitlebar,Windows11CustomTitlebar,msEdgeCustomTitleBar,msEdgeCustomTitlebar",
         f"--default-background-color={'F8F9FC' if light else '0F131A'}",
         # Deliberately NO --force-light/dark-mode: those flags pin the whole
-        # Edge process's prefers-color-scheme, which breaks the page's
+        # browser process's prefers-color-scheme, which breaks the page's
         # system-theme sync after switching back to "跟随系统".  The page
         # drives its own palette (meta color-scheme) and the title bar is
-        # painted via DWM; Edge internal widgets follow color-scheme too.
+        # painted via DWM; browser internal widgets follow color-scheme too.
     ]
     return subprocess.Popen(args)
 
@@ -279,18 +281,21 @@ def existing_instance() -> bool:
         if winutil.focus_window(paths.APP_TITLE):
             print(f"{paths.APP_NAME} 已在运行：http://127.0.0.1:{port}/")
             return True
-        # The server survived but its window is gone (e.g. Edge was closed).
-        # Reuse that server instead of starting a second, orphaned instance.
+        # The server survived but its window is gone (e.g. the browser was
+        # closed).  Reuse that server instead of starting a second instance.
         log.info("existing server without a window; reopening %s", port)
+        browser = winutil.app_window_executable()
         try:
-            # A zombie profile Edge (forced close / foreign-session launch)
+            # A zombie profile browser (forced close / foreign-session launch)
             # swallows new --app launches silently; clear it and retry.
-            winutil.kill_profile_edge()
-            if launch_edge_window(f"http://127.0.0.1:{port}/", reset_profile=False) is not None:
+            if browser:
+                winutil.kill_profile_browser(browser.name)
+            if launch_app_window(f"http://127.0.0.1:{port}/", reset_profile=False,
+                                 browser=browser) is not None:
                 return True
         except Exception:
             log.exception("failed to reopen existing instance window")
-        log.warning("reopening via Edge failed; falling back to default browser")
+        log.warning("reopening the app window failed; falling back to default browser")
         webbrowser.open(f"http://127.0.0.1:{port}/")
         return True
     except Exception:
@@ -342,6 +347,7 @@ class ToolboxApp:
         self._stopping = False
         self._edge_retry_done = False
         self._browser_proc: subprocess.Popen | None = None
+        self._browser_exe: Path | None = None
         self._window = None
         self._close_guard = None
 
@@ -434,9 +440,9 @@ class ToolboxApp:
         settings = config.load_settings()
         shell = str((settings.get("app") or {}).get("shell") or "edge").lower()
         if shell != "auto":
-            # Default on this machine: Edge app window. This avoids the
-            # pywebview/.NET startup flash and the failed native window.
-            self.open_edge()
+            # Default: Chromium app window (Edge first, then the default
+            # Chromium browser). This avoids the pywebview/.NET startup flash.
+            self.open_app_window()
             self._wait_for_browser()
             return
         os.environ.setdefault("PYTHONNET_RUNTIME", "netfx")
@@ -463,27 +469,30 @@ class ToolboxApp:
             self.shutdown()
             return
         except Exception as exc:
-            log.info("pywebview unavailable (%s); using Edge app window", exc)
-        self.open_edge()
+            log.info("pywebview unavailable (%s); using app window", exc)
+        self.open_app_window()
         self._wait_for_browser()
 
-    def open_edge(self, reset_profile: bool = True) -> None:
+    def open_app_window(self, reset_profile: bool = True) -> None:
         self.ctx.frameless = False
+        browser = winutil.app_window_executable()
+        self._browser_exe = browser
         try:
-            self._browser_proc = launch_edge_window(self.url, reset_profile=reset_profile)
+            self._browser_proc = launch_app_window(self.url, reset_profile=reset_profile,
+                                                   browser=browser)
         except Exception as exc:
-            log.warning("edge launch failed: %s", exc)
+            log.warning("app window launch failed: %s", exc)
             self._browser_proc = None
         if self._browser_proc is None:
-            log.warning("edge window unavailable; falling back to default browser")
+            log.warning("no Chromium browser for an app window; falling back to default browser")
             webbrowser.open(self.url)
         else:
-            log.info("edge app window started")
+            log.info("app window started via %s", browser.name if browser else "browser")
 
     def _reopen_window(self) -> bool:
         """Bring the toolbox window back before asking about running tools."""
         try:
-            self.open_edge(reset_profile=False)
+            self.open_app_window(reset_profile=False)
         except Exception:
             log.exception("failed to reopen toolbox window")
             return False
@@ -527,24 +536,24 @@ class ToolboxApp:
                     titlebar_applied = True
                     titlebar_at = now
                 elif 1.5 < now - titlebar_at < 3.0:
-                    # Edge may repaint the frame just after the first show;
-                    # apply the caption colors once more.
+                    # The browser may repaint the frame just after the first
+                    # show; apply the caption colors once more.
                     winutil.set_titlebar_theme(paths.APP_TITLE, dark)
                     titlebar_at = now
                 seen_window = True
                 continue
             if not seen_window and time.time() - started < 60:
-                # Edge is still creating its first window.  If it has been 20s
-                # with no window at all, a zombie profile Edge is likely
-                # swallowing the --app launch: clear it once and retry.
-                # 35s grace: a cold Edge start (first launch after boot /
+                # The browser is still creating its first window.  If it has
+                # been 35s with no window at all, a zombie profile process is
+                # likely swallowing the --app launch: clear it once and retry.
+                # 35s grace: a cold browser start (first launch after boot /
                 # after an update) can legitimately take longer than 20s and
                 # must not be mistaken for a zombie profile lock.
                 if not self._edge_retry_done and time.time() - started > 35:
                     self._edge_retry_done = True
-                    if winutil.kill_profile_edge():
-                        log.info("cleared zombie profile edge; retrying window launch")
-                        self.open_edge(reset_profile=False)
+                    if self._browser_exe and winutil.kill_profile_browser(self._browser_exe.name):
+                        log.info("cleared zombie browser process; retrying window launch")
+                        self.open_app_window(reset_profile=False)
                         started = time.time()
                 continue
             if self._stopping:
