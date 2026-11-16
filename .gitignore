@@ -1,0 +1,26 @@
+# Python 缓存
+__pycache__/
+*.py[cod]
+*.pyo
+
+# 系统杂项
+.DS_Store
+._*
+
+# 本机工具/扫描状态
+.mimosa/
+
+# 运行数据与日志（首次启动自动生成）
+data/
+logs/
+*.log
+
+# 便携运行时与工具本体：仓库只保留空目录占位
+runtime/*
+!runtime/.gitkeep
+tools/*
+!tools/.gitkeep
+
+# 配置自动备份
+config/backups/*
+!config/backups/.gitkeep

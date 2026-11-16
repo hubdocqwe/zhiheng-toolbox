@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="dark" id="meta-color-scheme">
+  <meta name="theme-color" content="#0F131A" id="meta-theme-color">
+  <title>智恒工具箱 · ZHSS Toolbox</title>
+  <link rel="icon" type="image/png" href="/assets/icon-a.png">
+  <style>html,body{margin:0;min-height:100%;background:var(--initial-bg,#0F131A);color:#E6EAF0}</style>
+  <link rel="stylesheet" href="/assets/app.css">
+  <script>
+    try {
+      var savedTheme = localStorage.getItem('zhss-theme') || 'system';
+      var systemDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)').matches : false;
+      var dark = savedTheme === 'dark' || (savedTheme !== 'light' && systemDark);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      document.documentElement.style.setProperty('--initial-bg', dark ? '#0F131A' : '#F8F9FC');
+      var colorMeta = document.getElementById('meta-theme-color');
+      var schemeMeta = document.getElementById('meta-color-scheme');
+      if (colorMeta) colorMeta.setAttribute('content', dark ? '#0F131A' : '#F8F9FC');
+      if (schemeMeta) schemeMeta.setAttribute('content', dark ? 'dark' : 'light');
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark"><img src="/assets/logo-mark.png" alt="ZHSS"></div>
+        <div class="brand-text">
+          <div class="brand-name">智恒工具箱</div>
+          <div class="brand-sub">ZHSS TOOLBOX</div>
+        </div>
+      </div>
+
+      <nav class="nav" id="nav" aria-label="工具导航"></nav>
+
+      <div class="sidebar-footer">
+        <div class="runtime-pill" id="runtime-pill">
+          <span class="dot"></span><span>正在检测运行环境…</span>
+        </div>
+        <div class="sidebar-footer-actions">
+          <button class="ghost-btn small" id="btn-settings" type="button">设置</button>
+          <button class="ghost-btn small" id="btn-about" type="button">关于</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="title-block">
+          <button class="icon-btn menu-btn" id="btn-menu" type="button" aria-label="打开导航"></button>
+          <div>
+            <h1 id="page-title">全部工具</h1>
+            <p id="page-subtitle">安全工具 · 一站启动</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <label class="search" for="search">
+            <span class="search-icon" id="search-icon"></span>
+            <input id="search" type="search" placeholder="搜索工具、命令、指南…" autocomplete="off" spellcheck="false">
+            <kbd>Ctrl K</kbd>
+          </label>
+          <button class="primary-btn" id="btn-add" type="button"><span id="add-icon"></span>添加工具</button>
+          <button class="ghost-btn" id="btn-scan" type="button"><span id="scan-icon"></span>扫描导入</button>
+          <button class="icon-btn" id="btn-theme" type="button" title="切换主题" aria-label="切换主题"></button>
+        </div>
+      </header>
+
+      <section class="content">
+        <div class="toolbar">
+          <div class="result-meta" id="result-meta"></div>
+          <div class="toolbar-right">
+            <label class="sort-wrap">
+              <span>排序</span>
+              <select id="sort" aria-label="排序方式">
+                <option value="default">默认</option>
+                <option value="name">名称</option>
+                <option value="usage">使用次数</option>
+                <option value="recent">最近运行</option>
+              </select>
+            </label>
+            <div class="view-toggle" role="group" aria-label="视图切换">
+              <button class="icon-btn active" data-view="grid" type="button" aria-label="网格视图"></button>
+              <button class="icon-btn" data-view="list" type="button" aria-label="列表视图"></button>
+            </div>
+          </div>
+        </div>
+        <div class="grid" id="grid"></div>
+        <div class="empty" id="empty" hidden></div>
+      </section>
+    </main>
+  </div>
+
+  <div class="drawer-scrim" id="drawer-scrim" hidden></div>
+  <aside class="drawer" id="drawer" aria-hidden="true" aria-label="工具详情"></aside>
+  <div id="modal-root"></div>
+  <div id="palette-root"></div>
+  <div class="toast-root" id="toast-root"></div>
+  <div class="ctx-menu" id="ctx-menu" hidden></div>
+
+  <noscript>智恒工具箱需要启用 JavaScript。</noscript>
+  <script src="/assets/icons.js"></script>
+  <script src="/assets/pinyin-pro.min.js" defer></script>
+  <script src="/assets/api.js"></script>
+  <script src="/assets/app.js"></script>
+</body>
+</html>

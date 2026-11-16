@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "app": {
+    "name": "智恒工具箱",
+    "name_en": "ZHSS Toolbox",
+    "theme": "system",
+    "accent": "blue",
+    "density": "comfortable",
+    "view": "grid",
+    "sort": "default",
+    "shell": "edge",
+    "close_guard": true,
+    "repo_url": "https://github.com/hubdocqwe/zhiheng-toolbox",
+    "repo_label": "开源项目"
+  },
+  "runtime": {
+    "python": "runtime/python3/python.exe",
+    "java8": "runtime/Java_path/Java_8_win",
+    "java11": "runtime/Java_path/Java_11_win",
+    "java17": "runtime/Java_path/Java_17_win",
+    "java21": "runtime/Java_path/Java_21_win"
+  },
+  "launch": {
+    "keep_console": true,
+    "confirm_run": false
+  },
+  "ui": {
+    "last_filter": "all",
+    "recent_limit": 12
+  }
+}

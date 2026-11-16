@@ -1,0 +1,597 @@
+{
+  "version": 1,
+  "items": {
+    "b32af79624294e6bba124a87de16338e": {
+      "summary": "开源的跨平台 WebShell 管理工具",
+      "commands": [],
+      "content": "# 中国蚁剑\n\n## 简介\n中国蚁剑（AntSword）是一款开源的 WebShell 管理客户端，支持 PHP、ASP、ASPX、JSP 等类型的一句话木马，提供文件管理、虚拟终端、数据库操作和插件扩展。\n\n## 适用场景\n\n- 管理已获得授权的 Web 服务器 Shell\n- 文件浏览、上传下载与权限修改\n- 执行系统命令、连接数据库\n- 安装编码器/解码器等插件\n\n## 启动与准备\n\n1. 第一次启动时，加载器会要求选择工作目录；选择 AntSword 源码目录（例如 tools\\webshell\\AntSword\\antSword-2.1.15）或一个空目录，点击初始化。\n1. 右键空白处选择“添加数据”，填写 Shell 地址、连接密码、编码器和请求方法。\n\n## 基本使用\n\n1. 双击新建的 Shell，测试连接；连接成功后进入文件管理、虚拟终端或数据库面板。\n1. 需要绕过 WAF 时，在“编码管理”中安装或选择对应编码器，再在 Shell 配置里切换。\n\n## 常用命令 / 关键设置\n\n常用配置：Shell 地址、连接密码、请求方法（POST/GET）、编码器（default/base64 等）、HTTP 头。插件中心可以安装提权、端口扫描、数据库管理等扩展。\n\n## 注意事项\n\n- 仅用于已授权的目标。\n- 部分杀软会拦截蚁剑的加载器或流量，测试前先确认环境。\n- 工作目录用于保存配置和插件，换电脑后重新选择即可。\n\n## 常见问题\n\n**Q：启动后一直提示选择工作目录？**\n\n选择 AntSword 源码目录或新建一个空目录，点击初始化；加载器会把配置写到该目录。\n\n**Q：连接失败怎么办？**\n\n检查 Shell 地址、密码、编码器和请求方法；先用浏览器或 curl 确认木马可访问，再检查 WAF/防火墙。\n\n## 参考链接\n\n- [AntSword GitHub](https://github.com/AntSwordProject/antSword)",
+      "links": [
+        {
+          "label": "AntSword GitHub",
+          "url": "https://github.com/AntSwordProject/antSword"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:35"
+    },
+    "f7137aecb70041519bf2abcc4c5392d2": {
+      "summary": "动态二进制加密的 WebShell 管理工具",
+      "commands": [],
+      "content": "# 冰蝎\n\n## 简介\n冰蝎（Behinder）通过动态二进制加密和自定义协议与 WebShell 通信，支持 Java、PHP、ASPX 等类型，常用于对抗流量检测。\n\n## 适用场景\n\n- 管理加密型 WebShell\n- 文件管理、命令执行、数据库连接\n- 代理与内网穿透\n\n## 启动与准备\n\n1. 启动冰蝎，右键“新增”添加 Shell。\n1. 填写 Shell 地址、密码和类型（JSP/PHP/ASPX），保存。\n\n## 基本使用\n\n1. 双击 Shell 连接；首次连接会协商密钥，成功后进入文件、命令、数据库等模块。\n1. 需要代理时，在“代理”中配置 SOCKS/HTTP 代理，再通过代理连接目标。\n\n## 常用命令 / 关键设置\n\nShell 配置包括地址、密码、类型、请求头、代理。连接成功后可在“文件”里上传下载，“命令”里执行系统命令，“数据库”里管理连接。\n\n## 注意事项\n\n- 仅用于授权目标。\n- 冰蝎需要 Java 8 运行；工具箱已内置 Java 8。\n- 不同版本的冰蝎协议可能不兼容，尽量使用与服务端一致的版本。\n\n## 常见问题\n\n**Q：连接后提示密钥错误？**\n\n确认服务端木马版本与客户端一致，密码正确；尝试重新生成或更换 Shell。\n\n**Q：为什么打不开？**\n\n检查 Java 8 是否正常，工具箱设置里查看运行时检测。\n\n## 参考链接\n\n- [Behinder GitHub](https://github.com/rebeyond/Behinder)",
+      "links": [
+        {
+          "label": "Behinder GitHub",
+          "url": "https://github.com/rebeyond/Behinder"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:35"
+    },
+    "be03d478eede4a719a6ebec41dde16de": {
+      "summary": "Web 渗透测试与抓包代理平台（中文加载版）",
+      "commands": [],
+      "content": "# Burp Suite Pro 2026.6\n\n## 简介\nBurp Suite Professional 是 Web 渗透测试的核心平台，提供代理抓包、Repeater、Intruder、Scanner、Decoder 等能力。工具箱内置中文加载版和常用插件。\n\n## 适用场景\n\n- 浏览器/APP 抓包\n- 请求重放与参数测试\n- 批量爆破/模糊测试\n- 插件扩展（加解密、Shiro、Log4j 等）\n\n## 启动与准备\n\n1. 启动 Burp，选择“新建临时项目”，进入主界面。\n1. 在 Proxy → Options 确认监听地址（默认 127.0.0.1:8080）。\n\n## 基本使用\n\n1. 浏览器设置代理到 127.0.0.1:8080，访问 http://burp 下载并安装 CA 证书。\n1. 在 Proxy → HTTP history 查看请求，右键发送到 Repeater/Intruder 进行测试。\n1. 需要插件时，Extender → Extensions → Add → Java，选择 plugins 目录中的 jar。\n\n## 常用命令 / 关键设置\n\n常用模块：Proxy（抓包）、Repeater（重放）、Intruder（爆破）、Scanner（扫描）、Decoder（编解码）。插件目录：tools\\proxy\\BurpSuite_Pro_V2026.6\\plugins。\n\n## 注意事项\n\n- 仅测试授权目标。\n- 部分旧插件不兼容 Java 21，加载失败时尝试 jdk11 版本或更新插件。\n- CA 证书只安装在测试浏览器/设备上。\n\n## 常见问题\n\n**Q：浏览器抓不到包？**\n\n检查代理地址/端口、证书是否安装、目标是否走代理。\n\n**Q：插件加载失败？**\n\n查看 Extender 的 Errors；尝试 jdk11 版本或更新插件。\n\n## 参考链接\n\n- [PortSwigger](https://portswigger.net/burp)",
+      "links": [
+        {
+          "label": "PortSwigger",
+          "url": "https://portswigger.net/burp"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:37"
+    },
+    "5b4c1d55c89149d6b4551927fbc98012": {
+      "summary": "代理客户端与规则管理",
+      "commands": [],
+      "content": "# Clash Verge\n\n## 简介\nClash Verge 是 Clash 的图形化客户端，支持订阅导入、规则分流、系统代理和 TUN 模式，适合测试环境中的网络代理与流量转发。\n\n## 适用场景\n\n- 导入机场/自建订阅\n- 按规则分流国内外流量\n- 为浏览器/工具提供代理\n- TUN 模式接管全局流量\n\n## 启动与准备\n\n1. 启动 Clash Verge，在“配置”中导入订阅或本地 YAML。\n1. 选择一个节点/策略组，开启“系统代理”。\n\n## 基本使用\n\n1. 需要全局接管时开启 TUN 模式（可能需要安装服务/管理员权限）。\n1. 在“设置”中确认端口（默认混合端口 7890/7897）和规则。\n\n## 常用命令 / 关键设置\n\n核心配置在订阅 YAML 中；客户端设置包括系统代理、TUN、端口、开机自启。\n\n## 注意事项\n\n- 仅用于授权环境。\n- TUN 模式需要服务/驱动，换电脑可能需要重新安装。\n- 系统代理会影响本机所有程序，测试完记得关闭。\n\n## 常见问题\n\n**Q：订阅导入失败？**\n\n检查订阅链接、网络和 YAML 格式。\n\n**Q：开了代理没网？**\n\n检查节点、规则和 DNS；尝试关闭 TUN 或切换节点。\n\n## 参考链接\n\n- [Clash Verge](https://github.com/clash-verge-rev/clash-verge-rev)",
+      "links": [
+        {
+          "label": "Clash Verge",
+          "url": "https://github.com/clash-verge-rev/clash-verge-rev"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:37"
+    },
+    "48ff9b41ad1d4191941d6bd826b47b3c": {
+      "summary": "红队协作与后渗透平台（客户端，bat 启动）",
+      "commands": [],
+      "content": "# Cobalt Strike 4.7\n\n## 简介\nCobalt Strike 是红队协作与后渗透平台。工具箱中的客户端通过 Cobalt_Strike_CN.bat 启动，使用内置 Java 11 运行，需要连接你自己的 Team Server。\n\n## 适用场景\n\n- 授权红队演练\n- 多人协作与目标管理\n- Listener/Payload 生成\n- Session 后渗透\n\n## 启动与准备\n\n1. 先启动你自己的 Team Server（在服务端运行 teamserver）。\n1. 在工具箱点“运行”，会打开 Cobalt Strike 客户端连接窗口。\n\n## 基本使用\n\n1. 填写 Host、Port、User、Password，点击 Connect。\n1. 连接后在 Listeners 创建监听器，在 Attacks → Packages 生成 Payload。\n1. 目标上线后在 Sessions 中管理，进行授权范围内的后渗透。\n\n## 常用命令 / 关键设置\n\n客户端连接信息（Host/Port/User/Password）在 Connect 窗口配置；Listener 和 Payload 在客户端内配置。\n\n## 注意事项\n\n- 必须连接你自己的 Team Server。\n- 仅用于授权的红队演练，禁止未授权使用。\n- 客户端使用 Java 11；不要用 Java 8 启动。\n\n## 常见问题\n\n**Q：连接失败？**\n\n检查 Team Server 是否启动、端口/密码是否正确、网络是否可达。\n\n**Q：启动报 Java 错误？**\n\n确认卡片使用 Java 11；设置里查看运行时。\n\n## 参考链接\n\n- [Cobalt Strike](https://www.cobaltstrike.com/)",
+      "links": [
+        {
+          "label": "Cobalt Strike",
+          "url": "https://www.cobaltstrike.com/"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:38"
+    },
+    "70679dc8ef2142a5b5fbc3683ec45587": {
+      "summary": "D-Safe 管理端",
+      "commands": [],
+      "content": "# D-Safe 2.1.7.5\n\n## 简介\nD-Safe（D盾）是一款 Web 安全防护与查杀工具，提供 Webshell 查杀、网站保护、日志和规则管理等功能。\n\n## 适用场景\n\n- WebShell 查杀\n- 网站目录保护\n- 安全日志查看\n- 授权服务器的安全加固\n\n## 启动与准备\n\n1. 启动 D-Safe 管理端。\n1. 在主界面选择“扫描全部网站”或指定目录进行查杀。\n\n## 基本使用\n\n1. 查看查杀结果，按需隔离/删除可疑文件（先备份）。\n1. 需要实时保护时，点击“安装D盾保护”，按提示安装服务（需要管理员权限）。\n\n## 常用命令 / 关键设置\n\n主要功能：查杀、网站保护、日志、规则库、选项。保护服务是可选的，未安装时仍可手动查杀。\n\n## 注意事项\n\n- 删除文件前先备份，避免误删业务文件。\n- 保护服务需要管理员权限，换电脑需重新安装。\n- 仅用于授权服务器。\n\n## 常见问题\n\n**Q：提示服务未安装？**\n\n手动查杀不受影响；需要实时保护时再安装服务。\n\n**Q：查杀误报？**\n\n先隔离/备份，再人工确认，不要直接删除。",
+      "links": [],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:38"
+    },
+    "9f045db8c31947a99b1c7823087aba94": {
+      "summary": "dddd（二开版）漏洞扫描与利用工具（命令行）",
+      "commands": [
+        {
+          "id": "5ef6ccfb763545a9ade706697fe08329",
+          "label": "单个目标",
+          "command": "dddd-next.exe -t http://192.168.1.10",
+          "note": "把地址换成授权目标",
+          "kind": "full",
+          "source": ""
+        },
+        {
+          "id": "389aea07aa6c4531b027080b401fe033",
+          "label": "批量目标",
+          "command": "dddd-next.exe -tf targets.txt",
+          "note": "targets.txt 每行一个目标",
+          "kind": "full",
+          "source": ""
+        },
+        {
+          "id": "cc27c812f4fb43729ffc39b1427be13e",
+          "label": "查看帮助",
+          "command": "dddd-next.exe help",
+          "note": "查看全部参数和模块",
+          "kind": "full",
+          "source": ""
+        },
+        {
+          "id": "add0268f87124a1d99210863f9f89397",
+          "label": "单个目标（参数）",
+          "command": "-t http://<target>",
+          "note": "替换为授权目标",
+          "kind": "params",
+          "source": "manual"
+        }
+      ],
+      "content": "# dddd\n\n## 简介\ndddd（二开版）是命令行漏洞扫描与利用工具，不带参数运行只会输出用法提示。\n\n## 适用场景\n\n- 授权目标的漏洞扫描\n- 批量目标检测\n- 漏洞验证与利用（谨慎）\n\n## 启动与准备\n\n1. 在工具箱点“运行”，打开命令行窗口（工作目录已切到 dddd 所在目录）。\n1. 单个目标：dddd-next.exe -t http://目标地址。\n\n## 基本使用\n\n1. 批量目标：把目标写入 targets.txt，执行 dddd-next.exe -tf targets.txt。\n1. 查看全部参数：dddd-next.exe help。\n\n## 常用命令 / 关键设置\n\n常用参数：-t 单个目标、-tf 目标文件、help 帮助。不同二开版本的参数可能不同，以 help 输出为准。\n\n## 注意事项\n\n- 仅用于已授权目标。\n- 利用模块可能产生实际影响，先在测试环境验证。\n- 扫描结果和日志默认输出在当前工具目录。\n\n## 常见问题\n\n**Q：运行时只显示用法？**\n\n需要 -t 或 -tf 指定目标；直接运行不会开始扫描。\n\n**Q：参数不认识？**\n\n执行 dddd-next.exe help 查看当前版本支持的参数。\n\n## 参考链接\n\n- [dddd GitHub](https://github.com/SleepingBag945/dddd)",
+      "links": [
+        {
+          "label": "dddd GitHub",
+          "url": "https://github.com/SleepingBag945/dddd"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T10:32:25"
+    },
+    "53a23de139974057a1ec71150c2c444b": {
+      "summary": "目录扫描与 403 绕过工具",
+      "commands": [
+        {
+          "id": "7df238fc5685421d97faa25d3d134065",
+          "label": "基础扫描",
+          "command": "dirsearch.py -u https://target.example.com -e php,asp,aspx,jsp",
+          "note": "扫描常见脚本后缀",
+          "kind": "full",
+          "source": ""
+        },
+        {
+          "id": "25941c3e3bc0410e8dca36a938dcaa78",
+          "label": "指定字典",
+          "command": "dirsearch.py -u https://target.example.com -w db/dicc.txt",
+          "note": "使用自定义字典",
+          "kind": "full",
+          "source": ""
+        },
+        {
+          "id": "aaae057712654a25b24e6f18c1909541",
+          "label": "递归扫描",
+          "command": "dirsearch.py -u https://target.example.com -e php -r",
+          "note": "对发现的目录递归",
+          "kind": "full",
+          "source": ""
+        },
+        {
+          "id": "78655f2aad77423aacd7792fa698f6a1",
+          "label": "完整 URL 输出",
+          "command": "dirsearch.py -u https://target.example.com --full-url",
+          "note": "结果输出完整 URL",
+          "kind": "full",
+          "source": ""
+        },
+        {
+          "id": "68d9ef12b24e43aeafb4e009b322c4b4",
+          "label": "目录扫描（参数）",
+          "command": "-u \"http://<target>/\" -b yes",
+          "note": "替换为授权目标",
+          "kind": "params",
+          "source": "manual"
+        }
+      ],
+      "content": "# dirsearch\n\n## 简介\ndirsearch 是一个基于 Python 的目录/文件扫描器，内置字典和多种过滤选项，常用于发现后台、备份文件、敏感目录和 403 绕过。\n\n## 适用场景\n\n- Web 目录爆破\n- 发现备份/配置文件\n- 403 页面绕过\n- 配合 Burp 做进一步测试\n\n## 启动与准备\n\n1. 在工具箱点“运行”，会打开命令行窗口，工作目录已切到 dirsearch。\n1. 使用 -u 指定目标，-e 指定脚本后缀，-w 指定字典。\n\n## 基本使用\n\n1. 扫描结果会实时输出；用 --full-url 输出完整地址，-o 保存报告。\n1. 发现 403 时尝试 --random-agent、--proxy 或自定义请求头。\n\n## 常用命令 / 关键设置\n\n常用参数：-u 目标、-e 后缀、-w 字典、-r 递归、-t 线程、--timeout、--proxy、--full-url、-o 输出文件。完整参数见 --help。\n\n## 注意事项\n\n- 仅扫描已授权目标。\n- 线程过高可能触发 WAF 或导致目标不稳定，建议 -t 10~30。\n- 字典和报告默认在工具目录下。\n\n## 常见问题\n\n**Q：提示缺少模块？**\n\n工具箱的便携 Python 已包含 requests、urllib3、colorama 等依赖；如仍报错，查看具体模块名。\n\n**Q：扫描很慢？**\n\n降低字典规模、提高线程或检查网络/代理。\n\n## 参考链接\n\n- [dirsearch GitHub](https://github.com/maurosoria/dirsearch)",
+      "links": [
+        {
+          "label": "dirsearch GitHub",
+          "url": "https://github.com/maurosoria/dirsearch"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T10:32:26"
+    },
+    "2ffc1d9d599c45418cb738cc5f188732": {
+      "summary": "SSH / 服务器管理客户端",
+      "commands": [],
+      "content": "# FinalShell\n\n## 简介\nFinalShell 是一款 SSH/服务器管理客户端，支持 SSH、SFTP、命令执行、服务器监控等，工具箱版本自带 JRE。\n\n## 适用场景\n\n- SSH 远程登录\n- SFTP 文件上传下载\n- 服务器状态监控\n- 批量命令执行\n\n## 启动与准备\n\n1. 启动 FinalShell。\n1. 点击“新建连接”，填写主机、端口、用户名和认证方式。\n\n## 基本使用\n\n1. 保存后双击连接；连接成功后可打开文件管理/监控面板。\n1. 需要上传下载时，使用内置 SFTP 面板。\n\n## 常用命令 / 关键设置\n\n连接配置包括主机、端口、用户名、密码/密钥、代理；支持保存多个服务器。\n\n## 注意事项\n\n- 仅连接授权服务器。\n- 首次启动可能较慢（加载自带 JRE）。\n- 密码/密钥请妥善保管。\n\n## 常见问题\n\n**Q：连接超时？**\n\n检查网络、端口、防火墙和认证信息。\n\n**Q：界面打不开？**\n\n确认工具目录中的 jre 完整；尝试以管理员身份运行。\n\n## 参考链接\n\n- [FinalShell](https://www.hostbuf.com/)",
+      "links": [
+        {
+          "label": "FinalShell",
+          "url": "https://www.hostbuf.com/"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:39"
+    },
+    "b641071892e24f098f703a6319589783": {
+      "summary": "内网综合扫描工具",
+      "commands": [
+        {
+          "id": "3aa69ce7f865491ba81f9d8fe3cd61be",
+          "label": "C 段扫描",
+          "command": "fscan.exe -h 192.168.1.1/24",
+          "note": "主机发现、端口、常见漏洞",
+          "kind": "full",
+          "source": ""
+        },
+        {
+          "id": "9a4445e9d11e4481bc8c576065201d7a",
+          "label": "指定端口",
+          "command": "fscan.exe -h 192.168.1.10 -p 21,22,80,443,3389",
+          "note": "只扫指定端口",
+          "kind": "full",
+          "source": ""
+        },
+        {
+          "id": "aad9c5534cc74cf3a9aa009b7ad7564e",
+          "label": "输出报告",
+          "command": "fscan.exe -h 192.168.1.1/24 -o result.txt",
+          "note": "结果保存到文件",
+          "kind": "full",
+          "source": ""
+        },
+        {
+          "id": "2597c3e14b35478dbb0c3bb6cb9a594e",
+          "label": "快速扫描（参数）",
+          "command": "-h <target>",
+          "note": "替换为授权 IP 或域名",
+          "kind": "params",
+          "source": "manual"
+        }
+      ],
+      "content": "# fscan\n\n## 简介\nfscan 是一款内网综合扫描工具，支持主机存活、端口扫描、常见服务识别、弱口令和部分漏洞检测，适合快速摸底授权内网。\n\n## 适用场景\n\n- 内网资产发现\n- 端口与服务识别\n- 弱口令检测\n- 授权攻防演练前期侦察\n\n## 启动与准备\n\n1. 在工具箱点“运行”，打开命令行窗口。\n1. 用 -h 指定单个 IP、网段或文件；用 -p 限制端口范围。\n\n## 基本使用\n\n1. 根据输出查看存活主机、开放端口和检测结果。\n1. 用 -o 保存结果，便于后续整理。\n\n## 常用命令 / 关键设置\n\n常用参数：-h 目标、-p 端口、-o 输出、-t 线程、-time 超时、-nobr 跳过暴力破解。完整参数见 fscan.exe -h。\n\n## 注意事项\n\n- 仅扫描授权网段。\n- 弱口令/漏洞模块可能产生实际影响，先在测试环境验证。\n- 扫描会产生大量流量，注意时间窗口和授权范围。\n\n## 常见问题\n\n**Q：扫不到主机？**\n\n检查网段、路由、防火墙和 ICMP 策略；尝试指定端口或使用 -nobr。\n\n**Q：结果太多？**\n\n用 -p 缩小端口范围，或用 -o 保存后筛选。\n\n## 参考链接\n\n- [fscan GitHub](https://github.com/shadow1ng/fscan)",
+      "links": [
+        {
+          "label": "fscan GitHub",
+          "url": "https://github.com/shadow1ng/fscan"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T10:32:26"
+    },
+    "f3370e4fbd34441a851783a778ee394a": {
+      "summary": "WebShell 管理工具",
+      "commands": [],
+      "content": "# 哥斯拉\n\n## 简介\n哥斯拉（Godzilla）是一款支持多种加密器和载荷的 WebShell 管理工具，提供命令执行、文件管理、数据库、内存 Shell 等功能。\n\n## 适用场景\n\n- 管理 JSP/PHP/ASPX/CS 等 WebShell\n- 生成加密载荷\n- 文件、命令、数据库操作\n\n## 启动与准备\n\n1. 启动哥斯拉，点击“目标”→“添加”，填写 Shell 地址、密码、密钥和载荷类型。\n1. 选择与服务端一致的加密器和载荷，保存后双击连接。\n\n## 基本使用\n\n1. 连接成功后可进入“命令”“文件”“数据库”等模块。\n1. 需要生成新 Shell 时，使用“生成”功能选择类型、加密器和参数。\n\n## 常用命令 / 关键设置\n\n关键配置：Shell 地址、密码、密钥、载荷类型、加密器。生成器支持 JSP/PHP/ASPX/CS 等格式。\n\n## 注意事项\n\n- 仅用于授权目标。\n- 需要 Java 8；工具箱已内置。\n- 密钥和加密器必须与服务端一致。\n\n## 常见问题\n\n**Q：连接失败？**\n\n检查地址、密码、密钥、载荷类型是否与服务端一致；确认目标可访问。\n\n**Q：生成的 Shell 无法连接？**\n\n确认中间件版本和载荷类型匹配，必要时换加密器。\n\n## 参考链接\n\n- [Godzilla GitHub](https://github.com/BeichenDream/Godzilla)",
+      "links": [
+        {
+          "label": "Godzilla GitHub",
+          "url": "https://github.com/BeichenDream/Godzilla"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:35"
+    },
+    "f09d3ff70b614d0998106ffa4cf0dec5": {
+      "summary": "LiqunKit 漏洞利用工具箱",
+      "commands": [],
+      "content": "# LiqunKit 1.6.2\n\n## 简介\nLiqunKit 是一款 Java 图形化漏洞利用工具箱，集成多种常见漏洞的检测与利用模块，适合授权环境下的快速验证。\n\n## 适用场景\n\n- 常见 Web 漏洞验证\n- 批量目标检测\n- 授权攻防演练\n\n## 启动与准备\n\n1. 启动 LiqunKit（使用 Java 8）。\n1. 在界面中选择漏洞类型/模块，填写目标地址。\n\n## 基本使用\n\n1. 点击检测/利用，查看结果。\n1. 利用成功后按需进行后续操作（仅限授权范围）。\n\n## 常用命令 / 关键设置\n\n界面按漏洞类型组织模块；不同模块参数不同，以界面提示为准。\n\n## 注意事项\n\n- 仅用于授权目标。\n- 需要 Java 8；工具箱已内置。\n- 利用模块可能产生实际影响，先在测试环境验证。\n\n## 常见问题\n\n**Q：打不开？**\n\n确认使用 Java 8；设置里查看运行时。\n\n**Q：模块报错？**\n\n检查目标环境、依赖和参数；换用其他模块验证。",
+      "links": [],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:38"
+    },
+    "75a048cda16d446695269db95a5d9d78": {
+      "summary": "mitan 安全测试工具（JavaFX）",
+      "commands": [],
+      "content": "# mitan\n\n## 简介\nmitan 是一款基于 JavaFX 的安全测试工具，提供资产扫描、端口/服务识别和常见漏洞检测等图形化功能。\n\n## 适用场景\n\n- 授权目标的资产/端口扫描\n- 服务识别与漏洞验证\n- 图形化快速摸底\n\n## 启动与准备\n\n1. 启动 mitan（工具箱已配置 Java 8，JavaFX 由 Java 8 自带）。\n1. 在界面中填写目标地址/网段和端口范围。\n\n## 基本使用\n\n1. 选择扫描模块，点击开始。\n1. 在结果列表中查看资产、服务和检测结果。\n\n## 常用命令 / 关键设置\n\n界面以目标、端口、线程、模块选择为主；不同版本选项可能略有差异。\n\n## 注意事项\n\n- 仅扫描授权目标。\n- mitan 依赖 JavaFX，必须使用 Java 8（工具箱已配置）。\n- 扫描强度不宜过高，避免影响目标。\n\n## 常见问题\n\n**Q：启动报缺少 JavaFX？**\n\n已改为 Java 8；如仍报错，设置里确认 mitan 的运行时是 Java 8。\n\n**Q：扫描无结果？**\n\n检查目标可达性、端口范围和防火墙。",
+      "links": [],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:36"
+    },
+    "fb0b8104ba284c8881dfe511802d5f89": {
+      "summary": "数据库管理与连接工具",
+      "commands": [],
+      "content": "# Navicat Premium 16\n\n## 简介\nNavicat Premium 是一款数据库管理工具，支持 MySQL、MariaDB、SQL Server、PostgreSQL、Oracle、SQLite 等多种数据库。\n\n## 适用场景\n\n- 连接和管理数据库\n- 执行 SQL、查看表结构\n- 导入导出数据\n- 数据库备份\n\n## 启动与准备\n\n1. 启动 Navicat。\n1. 点击“连接”，选择数据库类型，填写主机、端口、用户名、密码。\n\n## 基本使用\n\n1. 测试连接并保存。\n1. 双击连接，打开表/视图/查询编辑器，执行 SQL 或导入导出。\n\n## 常用命令 / 关键设置\n\n连接配置包括主机、端口、用户、密码、数据库、SSL/SSH 隧道；查询编辑器支持语法高亮和执行计划。\n\n## 注意事项\n\n- 仅连接授权数据库。\n- 生产库操作前先备份。\n- 连接信息保存在用户目录，换电脑需要重新配置。\n\n## 常见问题\n\n**Q：连接失败？**\n\n检查主机/端口/账号、数据库服务状态和防火墙。\n\n**Q：中文乱码？**\n\n检查连接字符集和数据库编码。\n\n## 参考链接\n\n- [Navicat](https://www.navicat.com/)",
+      "links": [
+        {
+          "label": "Navicat",
+          "url": "https://www.navicat.com/"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:39"
+    },
+    "faa5114b3bc24dd28cb49e747f19ab7d": {
+      "summary": "代理客户端（需安装 Proxifier 服务/驱动）",
+      "commands": [],
+      "content": "# Proxifier\n\n## 简介\nProxifier 用于让不支持代理的程序走 SOCKS/HTTPS 代理。它依赖 Proxifier 服务/驱动来接管网络连接。\n\n## 适用场景\n\n- 让桌面程序走代理\n- 按程序/目标设置代理规则\n- 配合 Burp/Clash 做流量转发\n\n## 启动与准备\n\n1. 首次使用：在工具目录找到 ServiceManager.exe，右键“以管理员身份运行”，安装并启动 Proxifier 服务。\n1. 打开 Proxifier，Profile → Proxy Servers 添加代理服务器。\n\n## 基本使用\n\n1. 在 Proxification Rules 中设置哪些程序/目标走代理。\n1. 保存配置并启用规则。\n\n## 常用命令 / 关键设置\n\n主要配置：代理服务器地址/端口/类型、规则（应用程序/目标主机/动作）、DNS 设置。\n\n## 注意事项\n\n- 服务/驱动属于系统级安装，换电脑需要重新安装。\n- 便携版驱动可能受签名/权限限制；失败时使用官方安装版。\n- 仅用于授权环境。\n\n## 常见问题\n\n**Q：主界面不出现？**\n\n先安装并启动 Proxifier 服务；检查是否以管理员权限运行。\n\n**Q：规则不生效？**\n\n检查规则顺序、代理服务器状态和目标解析方式。\n\n## 参考链接\n\n- [Proxifier](https://www.proxifier.com/)",
+      "links": [
+        {
+          "label": "Proxifier",
+          "url": "https://www.proxifier.com/"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:38"
+    },
+    "77e5a158ab144c4bb7ba2379f67ee8fb": {
+      "summary": "SQL 注入检测与利用工具",
+      "commands": [
+        {
+          "id": "f74384d934b3446ca4530fff33493d8e",
+          "label": "基础检测",
+          "command": "sqlmap.py -u \"http://target/?id=1\" --batch",
+          "note": "自动检测注入点",
+          "kind": "full",
+          "source": ""
+        },
+        {
+          "id": "45ad7d65f93a460fab7d64162503c02f",
+          "label": "列出数据库",
+          "command": "sqlmap.py -u \"http://target/?id=1\" --dbs",
+          "note": "枚举数据库",
+          "kind": "full",
+          "source": ""
+        },
+        {
+          "id": "3a837a6937c24f598a9e471689766ae3",
+          "label": "导出表",
+          "command": "sqlmap.py -u \"http://target/?id=1\" -D dbname -T users --dump",
+          "note": "导出指定表",
+          "kind": "full",
+          "source": ""
+        },
+        {
+          "id": "b465081976b4494ab11d3f16c7f5ae79",
+          "label": "使用请求文件",
+          "command": "sqlmap.py -r request.txt --batch",
+          "note": "从 Burp 保存的请求文件读取",
+          "kind": "full",
+          "source": ""
+        },
+        {
+          "id": "a75b266ec81744a7a874256f828821fe",
+          "label": "基础检测（参数）",
+          "command": "-u \"http://<target>/?id=1\" --batch",
+          "note": "替换为授权目标",
+          "kind": "params",
+          "source": "manual"
+        }
+      ],
+      "content": "# sqlmap\n\n## 简介\nsqlmap 是一款开源的 SQL 注入检测与利用工具，支持多种数据库、注入技术和绕过方式，是 Web 渗透测试的常用工具。\n\n## 适用场景\n\n- 检测 SQL 注入点\n- 枚举数据库/表/字段\n- 导出数据\n- 获取 Shell（授权环境）\n\n## 启动与准备\n\n1. 在工具箱点“运行”，打开命令行窗口。\n1. 用 -u 指定 URL，或 -r 读取 Burp 保存的请求文件。\n\n## 基本使用\n\n1. 先用 --batch 自动检测，再用 --dbs/--tables/--dump 逐步枚举。\n1. 需要指定注入技术时使用 --technique（B/E/U/S/T/Q）。\n\n## 常用命令 / 关键设置\n\n常用参数：-u URL、-r 请求文件、--data POST 数据、--cookie、--batch、--dbs、--tables、--dump、--level、--risk、--proxy。\n\n## 注意事项\n\n- 仅测试授权目标。\n- --dump 可能导出敏感数据，注意合规和保管。\n- 高 level/risk 会增加请求量和影响，谨慎使用。\n\n## 常见问题\n\n**Q：提示未找到注入点？**\n\n尝试 --level 3 --risk 2、指定 --dbms、加 Cookie/Referer，或换参数。\n\n**Q：如何从 Burp 导入？**\n\n在 Burp 中右键 Save item 保存请求，再用 sqlmap -r 文件。\n\n## 参考链接\n\n- [sqlmap 官网](https://sqlmap.org/)",
+      "links": [
+        {
+          "label": "sqlmap 官网",
+          "url": "https://sqlmap.org/"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T10:32:27"
+    },
+    "ddd81f9c8c0e490c8e1f894f5a7dc3fc": {
+      "summary": "综合漏洞扫描工具",
+      "commands": [],
+      "content": "# TscanPlus\n\n## 简介\nTscanPlus（无影）是一款综合性网络安全检测与运维工具，覆盖信息收集、端口扫描、服务识别、URL 指纹、POC 验证、弱口令、目录扫描等。\n\n## 适用场景\n\n- 授权目标的综合扫描\n- 资产发现与指纹识别\n- POC 验证与弱口令检测\n\n## 启动与准备\n\n1. 启动 TscanPlus，首次使用阅读并同意免责声明。\n1. 在“信息收集/端口扫描/Web 扫描”等页面填写目标。\n\n## 基本使用\n\n1. 选择扫描项和线程，开始任务。\n1. 在结果页查看资产、指纹和漏洞；可导出报告。\n\n## 常用命令 / 关键设置\n\n免费版可用基础功能；VIP 功能需要有效 License。扫描前先配置好线程、超时和代理。\n\n## 注意事项\n\n- 仅用于授权目标。\n- VIP 状态显示“无效 License”时，免费功能仍可使用。\n- 高强度扫描可能触发 WAF，注意线程和频率。\n\n## 常见问题\n\n**Q：提示 VIP 无效？**\n\n免费版可使用基础扫描；VIP 功能需要购买/导入 License。\n\n**Q：扫描结果为空？**\n\n检查目标可达性、端口和扫描项；尝试降低线程。",
+      "links": [],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:36"
+    },
+    "1160e180a77b4be8ae0559ce90d2d970": {
+      "summary": "WebShell 生成工具",
+      "commands": [],
+      "content": "# Webshell Generate 1.2.6\n\n## 简介\nWebshell Generate 是一个图形化 WebShell 生成器，支持 JSP、PHP、ASPX 等类型和多种加密/免杀选项，适合在授权测试中快速生成载荷。\n\n## 适用场景\n\n- 生成 JSP/PHP/ASPX WebShell\n- 选择加密方式和连接参数\n- 配合蚁剑/冰蝎/哥斯拉使用\n\n## 启动与准备\n\n1. 启动工具，选择目标语言（JSP/PHP/ASPX）。\n1. 选择加密器、连接密码、参数名等选项。\n\n## 基本使用\n\n1. 点击生成，保存文件并上传到授权目标。\n1. 用对应的管理客户端连接，确认密码和加密器一致。\n\n## 常用命令 / 关键设置\n\n界面提供语言、加密器、密码、参数名、输出路径等选项；不同版本的选项可能不同，以界面为准。\n\n## 注意事项\n\n- 仅用于授权目标。\n- 生成的文件可能被杀软拦截，测试前确认环境。\n- 需要 Java 17 + JavaFX，工具箱已内置。\n\n## 常见问题\n\n**Q：打不开或报 JavaFX 错误？**\n\n确认使用工具箱的 Java 17 + JavaFX 17；设置里检查运行时。\n\n**Q：生成后连不上？**\n\n检查密码、加密器和参数名是否与管理端一致。",
+      "links": [],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:35"
+    },
+    "6a020b9bd38e449ea4aeae9b486e8561": {
+      "summary": "WeekPasswd（JUBILANT WOLF）",
+      "commands": [],
+      "content": "# WeekPasswd\n\n## 简介\nWeekPasswd（JUBILANT WOLF）是一款口令/弱口令相关工具，界面化操作，适合授权环境下的口令安全检查。\n\n## 适用场景\n\n- 授权目标的口令强度检查\n- 弱口令字典测试\n- 安全基线检查\n\n## 启动与准备\n\n1. 启动工具。\n1. 按界面填写目标/字典/参数。\n\n## 基本使用\n\n1. 开始检测，查看结果。\n\n## 常用命令 / 关键设置\n\n参数以界面为准；不同版本功能可能不同。\n\n## 注意事项\n\n- 仅用于授权目标。\n- 弱口令测试可能触发账号锁定，注意策略。\n\n## 常见问题\n\n**Q：工具报错？**\n\n检查目标、字典格式和网络。\n\n**Q：结果为空？**\n\n确认目标协议、端口和参数。",
+      "links": [],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:41"
+    },
+    "6ffff40adade415eb1994f7cbb6a6fac": {
+      "summary": "Yak 语言驱动的安全测试平台",
+      "commands": [],
+      "content": "# Yakit\n\n## 简介\nYakit 是 Yak 语言驱动的安全测试平台，集成了 MITM 抓包、漏洞检测、插件、数据包重放和靶场等功能。\n\n## 适用场景\n\n- HTTP/HTTPS 抓包与改包\n- 漏洞检测与 PoC 编写\n- 插件/热加载\n- 授权渗透测试\n\n## 启动与准备\n\n1. 启动 Yakit，选择本地模式/项目。\n1. 在 MITM 中启动劫持，配置浏览器代理和证书。\n\n## 基本使用\n\n1. 抓到的请求可发送到 Web Fuzzer/重放器进行测试。\n1. 在插件/ Yak 脚本中编写或运行自定义检测逻辑。\n\n## 常用命令 / 关键设置\n\n主要配置：项目、MITM 代理端口、证书、插件、Yak 引擎。\n\n## 注意事项\n\n- 仅用于授权目标。\n- Yak 引擎首次启动可能较慢。\n- 停止按钮可能追踪不到 Electron 子进程，必要时手动关闭窗口。\n\n## 常见问题\n\n**Q：MITM 抓不到包？**\n\n检查代理端口、证书和浏览器代理设置。\n\n**Q：引擎启动失败？**\n\n查看 Yakit 日志/端口占用，尝试重启。\n\n## 参考链接\n\n- [Yakit](https://www.yaklang.com/)",
+      "links": [
+        {
+          "label": "Yakit",
+          "url": "https://www.yaklang.com/"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:41"
+    },
+    "a8a77938668b4929b6a01ddefa298154": {
+      "summary": "OA 漏洞利用工具",
+      "commands": [],
+      "content": "# OAexp (weekoa)\n\n## 简介\nOAexp（weekoa）是针对 OA 类系统的漏洞检测/利用工具，集成常见 OA 漏洞的验证与利用模块。\n\n## 适用场景\n\n- 授权 OA 系统漏洞验证\n- 常见 OA 漏洞快速检测\n- 攻防演练中的 OA 目标测试\n\n## 启动与准备\n\n1. 启动 weekoa。\n1. 选择对应的 OA 类型/漏洞模块。\n\n## 基本使用\n\n1. 填写目标地址和必要参数。\n1. 点击检测/利用，查看结果；仅限授权目标。\n\n## 常用命令 / 关键设置\n\n界面按 OA 类型/漏洞组织模块；参数以界面提示为准。\n\n## 注意事项\n\n- 仅用于授权目标。\n- 利用模块可能产生实际影响，先在测试环境验证。\n- 不同 OA 版本漏洞利用方式不同，注意版本匹配。\n\n## 常见问题\n\n**Q：检测失败？**\n\n确认 OA 类型、版本、目标可达性和参数。\n\n**Q：工具报错？**\n\n检查依赖和权限；尝试以管理员身份运行。",
+      "links": [],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:39"
+    },
+    "950ad75a832f4776ae5b338b4fcb3f1a": {
+      "summary": "压缩解压工具",
+      "commands": [],
+      "content": "# 7-Zip\n\n## 简介\n7-Zip 是一款开源压缩/解压工具，支持 7z、ZIP、RAR、TAR、GZ 等常见格式。\n\n## 适用场景\n\n- 解压工具包/字典\n- 压缩打包文件\n- 查看压缩包内容\n\n## 启动与准备\n\n1. 启动 7-Zip 文件管理器。\n1. 定位到目标文件夹，选择文件。\n\n## 基本使用\n\n1. 点击“添加”压缩，或选中压缩包点击“提取”。\n\n## 常用命令 / 关键设置\n\n支持设置压缩级别、密码、分卷、压缩格式。\n\n## 注意事项\n\n- 解压未知来源文件前先确认安全性。\n- RAR 解压支持，RAR 压缩需要外部工具。\n\n## 常见问题\n\n**Q：解压乱码？**\n\n尝试在 7-Zip 中设置文件名编码（如 GBK）。\n\n**Q：无法压缩为 RAR？**\n\n7-Zip 不支持创建 RAR，请使用 WinRAR。\n\n## 参考链接\n\n- [7-Zip](https://www.7-zip.org/)",
+      "links": [
+        {
+          "label": "7-Zip",
+          "url": "https://www.7-zip.org/"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:39"
+    },
+    "daadf28e8a8947838d45915f2176ec09": {
+      "summary": "Windows 系统维护与清理工具（需管理员运行）",
+      "commands": [],
+      "content": "# Dism++\n\n## 简介\nDism++ 是一款 Windows 系统维护工具，提供系统映像管理、更新清理、启动项管理、驱动管理等功能。\n\n## 适用场景\n\n- 清理系统更新缓存\n- 管理启动项/服务\n- 系统映像维护\n- 空间清理\n\n## 启动与准备\n\n1. 在工具箱点“管理员运行”。\n1. 打开 Dism++，选择对应系统。\n\n## 基本使用\n\n1. 在“空间回收/启动项/更新清理”等页面操作。\n1. 执行前先阅读提示，必要时创建还原点。\n\n## 常用命令 / 关键设置\n\n主要功能：空间回收、更新清理、启动项、驱动管理、系统优化。\n\n## 注意事项\n\n- 必须管理员运行。\n- 系统级操作有风险，操作前备份/创建还原点。\n- 不要随意删除系统组件。\n\n## 常见问题\n\n**Q：提示需要提升权限？**\n\n点卡片上的“管理员运行”。\n\n**Q：清理后系统异常？**\n\n使用系统还原/备份恢复，避免清理关键组件。\n\n## 参考链接\n\n- [Dism++](https://github.com/Chuyu-Team/Dism-Multi-language)",
+      "links": [
+        {
+          "label": "Dism++",
+          "url": "https://github.com/Chuyu-Team/Dism-Multi-language"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:40"
+    },
+    "b2059d8cdb634deaa71c217d7f441425": {
+      "summary": "本地文件快速搜索工具",
+      "commands": [],
+      "content": "# Everything\n\n## 简介\nEverything 是一款基于 NTFS 索引的本地文件搜索工具，可以在秒级时间内定位文件和文件夹。\n\n## 适用场景\n\n- 快速查找工具/字典/日志\n- 按扩展名/路径筛选文件\n- 批量定位大文件\n\n## 启动与准备\n\n1. 启动 Everything。\n1. 在搜索框输入文件名/通配符/路径关键字。\n\n## 基本使用\n\n1. 双击结果打开文件或右键打开所在目录。\n\n## 常用命令 / 关键设置\n\n支持正则、通配符、扩展名筛选、排除路径、HTTP/FTP 共享等。\n\n## 注意事项\n\n- 首次启动会建立索引，NTFS 磁盘速度最快。\n- 不要误删搜索结果中的系统文件。\n\n## 常见问题\n\n**Q：搜不到文件？**\n\n检查索引范围（工具→选项→索引）和磁盘格式。\n\n**Q：结果太多？**\n\n使用扩展名/路径关键字缩小范围。\n\n## 参考链接\n\n- [Everything](https://www.voidtools.com/)",
+      "links": [
+        {
+          "label": "Everything",
+          "url": "https://www.voidtools.com/"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:40"
+    },
+    "09ef18ce87244c27aaf5b900f7289311": {
+      "summary": "压缩解压工具",
+      "commands": [],
+      "content": "# WinRAR\n\n## 简介\nWinRAR 是一款常用的压缩/解压工具，支持 RAR、ZIP、7z、TAR 等格式，可创建带密码和分卷的压缩包。\n\n## 适用场景\n\n- 解压 RAR/ZIP 工具包\n- 创建加密压缩包\n- 分卷压缩\n\n## 启动与准备\n\n1. 启动 WinRAR。\n1. 定位文件，选择“添加”创建压缩包。\n\n## 基本使用\n\n1. 选中压缩包点击“解压到”进行解压。\n\n## 常用命令 / 关键设置\n\n支持压缩格式、压缩级别、密码、分卷大小、恢复记录。\n\n## 注意事项\n\n- 解压未知来源文件前先确认安全性。\n- 密码请妥善保管。\n\n## 常见问题\n\n**Q：解压密码错误？**\n\n确认密码和大小写；尝试用 7-Zip 打开。\n\n**Q：压缩包损坏？**\n\n尝试“修复”功能或重新获取文件。\n\n## 参考链接\n\n- [WinRAR](https://www.win-rar.com/)",
+      "links": [
+        {
+          "label": "WinRAR",
+          "url": "https://www.win-rar.com/"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:40"
+    },
+    "17f6ae31d4c6494286d1992e663d79f7": {
+      "summary": "内存清理小工具",
+      "commands": [],
+      "content": "# 内存清理\n\n## 简介\n内存清理是一个轻量工具，用于释放系统工作集/ standby 内存，缓解内存占用过高的情况。\n\n## 适用场景\n\n- 测试机内存紧张时临时释放\n- 运行大型工具前清理内存\n- 观察内存占用\n\n## 启动与准备\n\n1. 启动工具。\n1. 点击“清理”或类似按钮。\n\n## 基本使用\n\n1. 查看清理前后的内存变化。\n\n## 常用命令 / 关键设置\n\n界面以一键清理为主，部分版本支持自动清理间隔。\n\n## 注意事项\n\n- 清理效果因系统负载而异。\n- 不要频繁清理，可能影响系统缓存性能。\n\n## 常见问题\n\n**Q：清理后内存没变化？**\n\nWindows 会缓存常用数据，释放工作集不等于释放物理内存。\n\n**Q：需要管理员？**\n\n部分功能可能需要管理员权限。",
+      "links": [],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:40"
+    },
+    "26d8ed3550da4e5fb6c2fb0896d79544": {
+      "summary": "系统垃圾清理工具",
+      "commands": [],
+      "content": "# 垃圾清理\n\n## 简介\n垃圾清理用于清理临时文件、缓存、日志等无用文件，释放磁盘空间。\n\n## 适用场景\n\n- 清理测试机临时文件\n- 释放 C 盘空间\n- 清理浏览器/系统缓存\n\n## 启动与准备\n\n1. 启动工具。\n1. 选择要清理的项目（临时文件/缓存/日志）。\n\n## 基本使用\n\n1. 点击“扫描”，确认后清理。\n\n## 常用命令 / 关键设置\n\n通常支持临时文件、浏览器缓存、系统日志、回收站等选项。\n\n## 注意事项\n\n- 清理前确认没有程序正在使用相关文件。\n- 不要清理系统关键目录。\n\n## 常见问题\n\n**Q：清理后程序异常？**\n\n可能误删缓存，重新启动程序或恢复备份。\n\n**Q：清理不彻底？**\n\n部分文件被占用，关闭相关程序后重试。",
+      "links": [],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:40"
+    },
+    "affb021fcbc646dbb2b15d1b4fe78ce8": {
+      "summary": "Windows 桌面运维辅助工具（需管理员运行）",
+      "commands": [],
+      "content": "# 桌面运维助手\n\n## 简介\n桌面运维助手是一款 Windows 桌面运维辅助工具，集成常用系统维护、网络诊断和快捷操作。\n\n## 适用场景\n\n- 桌面环境快速维护\n- 网络/系统诊断\n- 常用运维操作集合\n\n## 启动与准备\n\n1. 在工具箱点“管理员运行”。\n1. 打开工具，选择需要的运维功能。\n\n## 基本使用\n\n1. 按提示执行，操作前确认影响范围。\n\n## 常用命令 / 关键设置\n\n功能以界面为准，通常包括系统信息、网络诊断、清理、服务管理等。\n\n## 注意事项\n\n- 必须管理员运行。\n- 系统级操作前先备份/创建还原点。\n\n## 常见问题\n\n**Q：提示需要提升权限？**\n\n点卡片上的“管理员运行”。\n\n**Q：功能报错？**\n\n检查系统版本和权限，查看工具提示。",
+      "links": [],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:41"
+    },
+    "6e45b01342774e938f9fa0f2651e4e90": {
+      "summary": "硬件检测与系统清理工具",
+      "commands": [],
+      "content": "# 鲁大师\n\n## 简介\n鲁大师是一款硬件检测与系统优化工具，可查看硬件信息、温度、跑分和清理系统垃圾。\n\n## 适用场景\n\n- 查看测试机硬件配置\n- 温度/性能检测\n- 简单系统清理\n\n## 启动与准备\n\n1. 启动鲁大师。\n1. 在“硬件检测”查看配置，在“温度管理”查看温度。\n\n## 基本使用\n\n1. 需要清理时使用“清理”功能。\n\n## 常用命令 / 关键设置\n\n主要功能：硬件检测、温度监控、性能测试、系统清理。\n\n## 注意事项\n\n- 部分功能需要联网/管理员权限。\n- 不要随意优化/删除系统组件。\n\n## 常见问题\n\n**Q：温度检测不到？**\n\n检查传感器驱动和权限。\n\n**Q：清理后异常？**\n\n使用系统还原/备份恢复。\n\n## 参考链接\n\n- [鲁大师](https://www.ludashi.com/)",
+      "links": [
+        {
+          "label": "鲁大师",
+          "url": "https://www.ludashi.com/"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:41"
+    },
+    "f3cbeeb73ce044f68cc4e293d50341fa": {
+      "summary": "旧版 Firefox，用于兼容老系统或老插件",
+      "commands": [],
+      "content": "# Firefox 47（兼容浏览器）\n\n## 简介\nFirefox 47 是一个旧版浏览器，主要用于兼容老系统、老插件或需要旧版 TLS/页面特性的测试环境。\n\n## 适用场景\n\n- 兼容老系统/老插件\n- 测试旧版浏览器行为\n- 隔离的测试浏览环境\n\n## 启动与准备\n\n1. 启动 Firefox 47。\n1. 按需设置代理或安装旧版插件。\n\n## 基本使用\n\n1. 仅访问授权/可信站点。\n\n## 常用命令 / 关键设置\n\n旧版浏览器的设置项与现代版本不同；建议只用于隔离测试。\n\n## 注意事项\n\n- 旧版浏览器存在已知安全问题，不要用于日常上网。\n- 只访问可信/授权站点。\n\n## 常见问题\n\n**Q：页面打不开？**\n\n旧版 TLS/证书可能不兼容，换现代浏览器。\n\n**Q：插件不兼容？**\n\n使用与 Firefox 47 匹配的旧版插件。",
+      "links": [],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:41"
+    },
+    "480247b600bc4f39b288c9e2bec78f27": {
+      "summary": "FOFA 资产查询与查看工具",
+      "commands": [],
+      "content": "# FOFA Viewer (MultiplePupils)\n\n## 简介\nFOFA Viewer（MultiplePupils）用于查询和查看 FOFA 资产数据，支持语法查询、结果浏览和导出，适合授权范围内的资产梳理。\n\n## 适用场景\n\n- 查询授权目标的互联网资产\n- 按语法筛选服务/端口/指纹\n- 整理资产清单\n\n## 启动与准备\n\n1. 启动 FOFA Viewer。\n1. 填写 FOFA API Key（如有）或使用已配置的查询方式。\n\n## 基本使用\n\n1. 输入 FOFA 语法（如 domain=\"example.com\"），执行查询。\n1. 在结果中查看 IP、端口、标题、指纹，按需导出。\n\n## 常用命令 / 关键设置\n\n主要配置为 API Key、查询语法、分页和导出格式；不同版本界面略有差异。\n\n## 注意事项\n\n- 仅查询授权范围内的资产。\n- FOFA API 有额度限制，注意查询频率。\n- 查询结果仅作资产梳理，不要对未授权目标发起扫描。\n\n## 常见问题\n\n**Q：查询无结果？**\n\n检查语法、API Key 和额度；确认目标在 FOFA 有收录。\n\n**Q：无法导出？**\n\n检查输出路径和权限。\n\n## 参考链接\n\n- [FOFA](https://fofa.info/)",
+      "links": [
+        {
+          "label": "FOFA",
+          "url": "https://fofa.info/"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:37"
+    },
+    "da2ebb9dfc0b42c08df3b84163070d22": {
+      "summary": "资产测绘与漏洞扫描（需管理员运行）",
+      "commands": [],
+      "content": "# Goby\n\n## 简介\nGoby 是一款资产测绘与漏洞扫描工具，通过指纹识别和 POC 库快速发现目标资产与漏洞，界面化操作。\n\n## 适用场景\n\n- 授权目标的资产测绘\n- 指纹识别与漏洞验证\n- 批量目标扫描\n\n## 启动与准备\n\n1. 在工具箱中点击“管理员运行”（Goby 需要管理员权限）。\n1. 在 Goby 中新建扫描任务，填写目标 IP/域名/网段。\n\n## 基本使用\n\n1. 选择扫描模式（如默认/深度）和端口范围。\n1. 扫描完成后查看资产、指纹和漏洞详情。\n\n## 常用命令 / 关键设置\n\nGoby 的扫描模式、POC 库、代理和并发在设置中配置；首次使用可能需要同意协议。\n\n## 注意事项\n\n- 必须用“管理员运行”，普通运行会提示需要提升权限。\n- 仅扫描授权目标。\n- Goby 的 POC 库更新需要网络。\n\n## 常见问题\n\n**Q：提示 WinError 740？**\n\n这是权限不足，请点卡片上的“管理员运行”。\n\n**Q：扫描无结果？**\n\n检查目标可达性、端口和扫描模式。\n\n## 参考链接\n\n- [Goby 官网](https://gobysec.net/)",
+      "links": [
+        {
+          "label": "Goby 官网",
+          "url": "https://gobysec.net/"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:37"
+    },
+    "fb4f22d83888446882d1cea1c109dd2b": {
+      "summary": "基于模板的漏洞扫描器（命令行）",
+      "commands": [
+        {
+          "id": "7658a37ae321477db3c3aecfee2f48c3",
+          "label": "单个目标",
+          "command": "nuclei.exe -u https://target.example.com",
+          "note": "使用默认模板扫描",
+          "kind": "full",
+          "source": ""
+        },
+        {
+          "id": "7ba8d826f1ea4b54846457027d90eb6e",
+          "label": "批量目标",
+          "command": "nuclei.exe -l targets.txt",
+          "note": "targets.txt 每行一个 URL",
+          "kind": "full",
+          "source": ""
+        },
+        {
+          "id": "c63ce4aa33e54143adc441be4d1561d7",
+          "label": "按分类扫描",
+          "command": "nuclei.exe -u https://target.example.com -t cves/",
+          "note": "只跑 cves 模板",
+          "kind": "full",
+          "source": ""
+        },
+        {
+          "id": "aa4f7eb0430b42b6aafeb00e50478bcd",
+          "label": "按严重级别",
+          "command": "nuclei.exe -u https://target.example.com -severity critical,high",
+          "note": "只跑高危/严重",
+          "kind": "full",
+          "source": ""
+        },
+        {
+          "id": "189fd8c0bcb74592b0d721909f17b5db",
+          "label": "单个目标（参数）",
+          "command": "-u https://<target>",
+          "note": "替换为授权目标",
+          "kind": "params",
+          "source": "manual"
+        }
+      ],
+      "content": "# Nuclei\n\n## 简介\nNuclei 是基于 YAML 模板的漏洞扫描器，速度快、误报低，适合批量验证已知漏洞和暴露面。\n\n## 适用场景\n\n- 批量验证 CVE/默认配置/暴露面板\n- 授权目标的持续扫描\n- 与子域收集/HTTP 探测工具组合\n\n## 启动与准备\n\n1. 在工具箱点“运行”，打开命令行窗口。\n1. 首次使用建议执行 nuclei.exe -update-templates 更新模板。\n\n## 基本使用\n\n1. 用 -u 扫描单个目标，-l 扫描目标列表。\n1. 用 -t 指定模板目录，-severity 过滤严重级别；结果可用 -o 保存。\n\n## 常用命令 / 关键设置\n\n常用参数：-u 目标、-l 列表、-t 模板、-severity 级别、-o 输出、-proxy 代理、-rate-limit 限速。\n\n## 注意事项\n\n- 仅扫描授权目标。\n- 模板更新需要网络；离线环境可手动放入 nuclei-templates。\n- 高并发可能触发 WAF，建议加 -rate-limit。\n\n## 常见问题\n\n**Q：提示没有模板？**\n\n执行 -update-templates，或把模板目录放到工具目录并 -t 指定。\n\n**Q：扫描很慢？**\n\n减少模板范围、提高并发或检查网络。\n\n## 参考链接\n\n- [Nuclei 文档](https://docs.projectdiscovery.io/tools/nuclei/overview)",
+      "links": [
+        {
+          "label": "Nuclei 文档",
+          "url": "https://docs.projectdiscovery.io/tools/nuclei/overview"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-13T10:32:27"
+    },
+    "cd26812b4e3c4ec39e91004ebbc23624": {
+      "summary": "经典 WebShell 管理工具",
+      "commands": [],
+      "content": "# 中国菜刀\n\n## 简介\n中国菜刀是一款经典的 WebShell 管理客户端，主要用于连接一句话木马，进行文件管理、命令执行和数据库操作。\n\n## 适用场景\n\n- 连接经典 PHP/ASP/ASPX 一句话木马\n- 文件管理、命令执行\n- 老环境/老版本兼容\n\n## 启动与准备\n\n1. 启动菜刀，右键“添加”新建 Shell。\n1. 填写 Shell 地址、连接密码和类型。\n\n## 基本使用\n\n1. 双击连接，进入文件管理或命令执行。\n1. 需要数据库时，在 Shell 上右键选择数据库管理。\n\n## 常用命令 / 关键设置\n\n主要配置为 Shell 地址、密码、类型（PHP/ASP/ASPX）。界面较老，建议在隔离环境使用。\n\n## 注意事项\n\n- 仅用于授权目标。\n- 菜刀版本较老，可能被现代杀软拦截。\n- 建议优先使用蚁剑/冰蝎/哥斯拉等维护中的工具。\n\n## 常见问题\n\n**Q：连接失败？**\n\n确认木马可访问、密码正确、类型匹配；检查目标是否禁用相关函数。\n\n**Q：被杀软删除？**\n\n这是常见误报/查杀，请自行确认文件来源并做好隔离。",
+      "links": [],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:36"
+    },
+    "19c50031561b460f969e6951b449deba": {
+      "summary": "游魂（ether_ghost）WebShell 管理工具",
+      "commands": [],
+      "content": "# 游魂 WebShell 管理\n\n## 简介\n游魂（ether_ghost）是一款 WebShell 管理工具，提供 Shell 连接、文件管理、命令执行等常用功能。\n\n## 适用场景\n\n- 管理授权目标的 WebShell\n- 文件浏览与命令执行\n- 作为蚁剑/冰蝎之外的备用客户端\n\n## 启动与准备\n\n1. 启动游魂，点击“添加”或右键新建 Shell。\n1. 填写 Shell 地址、密码和类型。\n\n## 基本使用\n\n1. 保存后双击连接，进入文件/命令面板。\n1. 根据目标环境选择编码器或请求方式。\n\n## 常用命令 / 关键设置\n\n配置项以界面为准，通常包括地址、密码、类型、请求头和编码方式。\n\n## 注意事项\n\n- 仅用于授权目标。\n- 工具版本较新，建议先在测试环境验证连接。\n\n## 常见问题\n\n**Q：连接失败？**\n\n检查地址、密码、类型和目标可用性。\n\n**Q：界面无响应？**\n\n尝试以管理员身份运行，或检查杀软拦截。",
+      "links": [],
+      "source": "manual",
+      "updated_at": "2026-11-13T09:03:36"
+    },
+    "33cc08c51e42476299ab0bb7873f4401": {
+      "summary": "单文件绿色卸载工具，支持深度卸载与残留扫描",
+      "commands": [],
+      "content": "# Geek Uninstaller\n\n## 简介\n\n单文件绿色免安装的软件卸载工具（约 6MB），支持标准卸载、深度卸载（自动扫描残留文件与注册表项）与强制卸载，适合清理卸载不干净的软件。\n\n## 启动与准备\n\n1. 双击运行即可，无需安装、无需激活。\n2. 在软件列表中选中目标，右键可选择「卸载」「深度卸载（清理残留）」「强制卸载」。\n3. 清理系统级残留时，建议右键以管理员身份运行主程序。\n4. 主界面可直接输入关键字过滤软件列表；按 `Ctrl+Tab` 可切换程序/浏览器插件视图。\n\n## 常用操作\n\n- **深度卸载**：标准卸载完成后自动扫描剩余文件与注册表项，一键清理。\n- **强制卸载**：针对已损坏、卸载列表中已消失但仍有残留的软件。\n- **排序定位**：按最近安装时间 / 大小 / 名称排序，快速定位目标。\n- **导出报告**：`文件 → 导出为 HTML`，保存当前软件清单。\n\n## 注意事项\n\n- 深度卸载会删除注册表项与文件，请确认目标软件确实不再需要。\n- 卡片“修改时间”显示 2022 是官方单文件的发布日期，属正常现象。\n- 如需卸载商店应用（UWP），按 `Ctrl+Tab` 切换视图后操作。\n",
+      "links": [
+        {
+          "label": "Geek Uninstaller 官网",
+          "url": "https://geekuninstaller.com/"
+        }
+      ],
+      "source": "manual",
+      "updated_at": "2026-11-14T16:50:39"
+    }
+  }
+}
