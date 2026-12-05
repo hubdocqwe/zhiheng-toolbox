@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
 import logging
+import zlib
 import os
 import re
 import subprocess
@@ -15,7 +17,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import config, launcher, models, paths, processes, scanner, storage, tutorials, winutil
+from . import (config, filesearch, launcher, models, paths, processes, scanner,
+               storage, translate, tutorials, usage, winutil)
 from .env import runtime
 
 log = logging.getLogger("zhss.api")
@@ -62,6 +65,24 @@ class ApiContext:
         self.frameless = False
         self.migrate_proc: subprocess.Popen | None = None
         self.migrate_started = 0.0
+        # Global-hotkey / tray summon: the page holds a long-poll so an
+        # already-open window can react without reloading.
+        self.summon_event = threading.Event()
+        self.summon_mode = "palette"
+        self.hide_requested = False
+        self.hotkey = None  # HotkeyService, injected by ToolboxApp
+        # Page-load handshake for the native WebView2 window: a blank WebView2
+        # shell still owns a titled window, so window existence alone cannot
+        # prove the app actually rendered.
+        self.window_ready_token = ""
+        self.window_ready_at = 0.0
+        # ToolboxApp injects this so /api/restart can release the native
+        # WebView2 helper before the restart script kills the main process.
+        self.prepare_restart = None
+
+    def trigger_summon(self, mode: str = "palette") -> None:
+        self.summon_mode = str(mode or "palette")
+        self.summon_event.set()
 
 
 class Api:
@@ -145,6 +166,12 @@ class Api:
             reverse=True,
         )
         recent_ids = [t["id"] for t in recent]
+        app_settings = settings.get("app") or {}
+        consent_version = int(app_settings.get("consent_version") or 0)
+        snippets = config.load_snippets()
+        hotkey_status = (self.ctx.hotkey.status() if self.ctx.hotkey
+                         else {"supported": False, "enabled": False, "registered": False,
+                               "tray": False, "combo": "", "error": "未启用"})
         return {
             "ok": True,
             "app": dict(
@@ -172,6 +199,21 @@ class Api:
             "has_uncategorized": counts_by_cat.get("", 0) > 0,
             "runtime": runtime.detect_all(),
             "processes": processes.registry.list(),
+            "consent": {
+                "required": consent_version < config.CONSENT_VERSION,
+                "version": config.CONSENT_VERSION,
+                "accepted_version": consent_version,
+                "accepted_at": str(app_settings.get("consent_at") or ""),
+            },
+            "snippets_count": len(snippets),
+            "snippet_categories": config.snippet_categories(snippets),
+            "hotkey": hotkey_status,
+            "filesearch": filesearch.light_status(),
+            "translate": {
+                "provider": str((settings.get("translate") or {}).get("provider") or "auto"),
+                "target": str((settings.get("translate") or {}).get("target") or "zh-CN"),
+                "languages": translate.languages(),
+            },
             "paths": {
                 "root": str(paths.APP_ROOT),
                 "tools": str(paths.TOOLS_DIR),
@@ -272,11 +314,23 @@ class Api:
         tool, _ = self._find_tool(tool_id)
         if self.ctx.demo:
             return {"ok": True, "demo": True, "message": "演示模式不会启动真实进程"}
+        if (config.load_settings().get("launch") or {}).get("confirm_run") and not body.get("confirm"):
+            return {
+                "ok": False,
+                "need_confirm": True,
+                "error": "运行前请确认你已获得目标系统的授权",
+            }
         params_override = body.get("params_override") or None
         admin = bool(body.get("admin"))
         # Launch outside the lock: build_plan may inspect a large jar or probe
         # runtimes on first use, which must not block other API calls.
-        result = launcher.launch(tool, params_override=params_override, admin=admin)
+        try:
+            result = launcher.launch(tool, params_override=params_override, admin=admin)
+        except Exception as exc:
+            usage.record("tool_run", tool.get("name"), str(exc)[:300], ok=False)
+            raise
+        usage.record("tool_run", tool.get("name"),
+                     f"{tool.get('type')} · {result.get('mode') or ''}".strip())
         with _API_LOCK:
             tools = self._tools()
             for i, t in enumerate(tools):
@@ -290,7 +344,11 @@ class Api:
 
     @_atomic
     def stop_tool(self, tool_id: str) -> dict[str, Any]:
+        tool, _ = self._find_tool(tool_id)
         stopped, failed, cancelled = processes.registry.stop_tool(tool_id)
+        if not cancelled:
+            usage.record("tool_stop", tool.get("name"),
+                         f"停止 {stopped} 个进程" + (f"，失败 {failed}" if failed else ""))
         return {"ok": True, "stopped": stopped, "failed": failed, "cancelled": bool(cancelled)}
 
     @_atomic
@@ -338,6 +396,7 @@ class Api:
         if not p:
             raise ApiError("工具路径为空")
         launcher.open_folder(p)
+        usage.record("file_open", tool.get("name"), "打开目录")
         return {"ok": True}
 
     def open_terminal(self, tool_id: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -346,7 +405,245 @@ class Api:
         if not p:
             raise ApiError("工具路径为空")
         launcher.open_terminal(p, shell=str(body.get("shell") or "cmd"))
+        usage.record("file_open", tool.get("name"), "terminal")
         return {"ok": True}
+
+    # ---------- command snippets ----------
+    def snippets_list(self) -> dict[str, Any]:
+        items = config.load_snippets()
+        return {"ok": True, "items": items, "categories": config.snippet_categories(items)}
+
+    @_atomic
+    def snippet_save(self, body: dict[str, Any]) -> dict[str, Any]:
+        raw = body.get("item") if isinstance(body.get("item"), dict) else body
+        if not isinstance(raw, dict):
+            raise ApiError("片段内容不正确")
+        items = config.load_snippets()
+        sid = str(raw.get("id") or "").strip()
+        index = next((i for i, item in enumerate(items) if item.get("id") == sid), -1) if sid else -1
+        if index >= 0:
+            merged = dict(items[index])
+            merged.update(raw)
+            merged["id"] = sid
+            merged["updated_at"] = models.now_iso()
+            saved = config.normalize_snippet(merged)
+            items[index] = saved
+        else:
+            created = dict(raw)
+            created["id"] = sid or uuid.uuid4().hex
+            created.setdefault("source", "user")
+            created["created_at"] = models.now_iso()
+            created["updated_at"] = models.now_iso()
+            saved = config.normalize_snippet(created)
+            items.append(saved)
+        config.save_snippets(items)
+        usage.record("snippet_save", saved["title"], saved["category"])
+        return {"ok": True, "item": saved, "categories": config.snippet_categories(items)}
+
+    @_atomic
+    def snippet_delete(self, snippet_id: str) -> dict[str, Any]:
+        items = config.load_snippets()
+        target = next((i for i in items if i.get("id") == snippet_id), None)
+        if target is None:
+            raise ApiError("片段不存在", 404)
+        config.save_snippets([i for i in items if i.get("id") != snippet_id])
+        usage.record("snippet_delete", target.get("title"), target.get("category"))
+        return {"ok": True}
+
+    @_atomic
+    def snippet_use(self, snippet_id: str) -> dict[str, Any]:
+        items = config.load_snippets()
+        target = next((i for i in items if i.get("id") == snippet_id), None)
+        if target is None:
+            raise ApiError("片段不存在", 404)
+        target["usage_count"] = int(target.get("usage_count") or 0) + 1
+        target["last_used"] = models.now_iso()
+        config.save_snippets(items)
+        usage.record("snippet_copy", target.get("title"), target.get("category"))
+        return {"ok": True, "item": target}
+
+    @_atomic
+    def snippet_seed(self) -> dict[str, Any]:
+        items = config.load_snippets()
+        existing = {i.get("id") for i in items}
+        added = [i for i in config.seed_snippets() if i.get("id") not in existing]
+        if added:
+            config.save_snippets(items + added)
+        return {"ok": True, "added": len(added), "total": len(items) + len(added)}
+
+    def snippet_export(self) -> dict[str, Any]:
+        target = winutil.save_file(
+            title="导出命令片段",
+            default_name=f"zhss-snippets-{datetime.now().strftime('%Y%m%d')}.json",
+            initial_dir=str(paths.DATA_DIR),
+            filter_spec="JSON|*.json|所有文件|*.*",
+        )
+        if not target:
+            return {"ok": False, "cancelled": True}
+        bundle = {
+            "schema": "zhss-snippets/v1",
+            "exported_at": models.now_iso(),
+            "items": config.load_snippets(),
+        }
+        Path(target).write_text(json.dumps(bundle, ensure_ascii=False, indent=2), encoding="utf-8")
+        return {"ok": True, "path": target, "count": len(bundle["items"])}
+
+    def snippet_import(self) -> dict[str, Any]:
+        # Keep the blocking file picker outside _API_LOCK: the page's process
+        # polling and close-intent long-poll must stay responsive while the
+        # native dialog is open.
+        source = winutil.pick_file(
+            title="导入命令片段",
+            initial_dir=str(paths.DATA_DIR),
+            filter_spec="JSON|*.json|所有文件|*.*",
+        )
+        if not source:
+            return {"ok": False, "cancelled": True}
+        data = json.loads(Path(source).read_text(encoding="utf-8-sig"))
+        raw_items = data.get("items") if isinstance(data, dict) else data
+        if not isinstance(raw_items, list):
+            raise ApiError("片段文件格式不正确")
+        with _API_LOCK:
+            items = config.load_snippets()
+            existing = {i.get("id") for i in items}
+            added = 0
+            for raw in raw_items:
+                if not isinstance(raw, dict):
+                    continue
+                item = config.normalize_snippet(raw)
+                if item["id"] in existing:
+                    continue
+                items.append(item)
+                existing.add(item["id"])
+                added += 1
+            config.save_snippets(items)
+        return {"ok": True, "added": added, "total": len(items), "source": source}
+
+    # ---------- file search ----------
+    def files_status(self) -> dict[str, Any]:
+        return filesearch.status()
+
+    def files_search(self, query: dict[str, Any]) -> dict[str, Any]:
+        return filesearch.search(str(query.get("q") or ""), int(query.get("limit") or 50))
+
+    def files_reindex(self) -> dict[str, Any]:
+        return filesearch.start_build()
+
+    def files_everything_start(self) -> dict[str, Any]:
+        return filesearch.start_everything()
+
+    def files_open(self, body: dict[str, Any]) -> dict[str, Any]:
+        target = str(body.get("path") or "").strip()
+        if not target:
+            raise ApiError("缺少文件路径")
+        reveal = bool(body.get("reveal"))
+        try:
+            result = filesearch.open_path(target, reveal=reveal)
+        except FileNotFoundError as exc:
+            raise ApiError(str(exc), 404) from exc
+        except PermissionError as exc:
+            raise ApiError(str(exc), 403) from exc
+        usage.record("file_reveal" if reveal else "file_open",
+                     Path(target).name, str(Path(target).parent))
+        return result
+
+    # ---------- translate / codec ----------
+    def translate_text(self, body: dict[str, Any]) -> dict[str, Any]:
+        text = str(body.get("text") or "")
+        source = str(body.get("from") or "auto")
+        settings = config.load_settings()
+        target = str(body.get("to") or (settings.get("translate") or {}).get("target") or "zh-CN")
+        provider = str((settings.get("translate") or {}).get("provider") or "auto")
+        try:
+            result = translate.translate(text, source=source, target=target, provider=provider)
+        except translate.TranslateError as exc:
+            raise ApiError(str(exc), 502) from exc
+        usage.record("translate", f"{source}→{target}",
+                     f"{len(text)} 字 · {result.get('provider_label')}")
+        return result
+
+    def codec_hash(self, body: dict[str, Any]) -> dict[str, Any]:
+        text = str(body.get("text") or "")
+        if len(text.encode("utf-8", "replace")) > 2 * 1024 * 1024:
+            raise ApiError("文本过大")
+        allowed = {
+            "md5": "md5", "sha1": "sha1", "sha256": "sha256", "sha512": "sha512",
+            "sha3_256": "sha3_256", "sha3_512": "sha3_512",
+            "blake2b": "blake2b", "blake2s": "blake2s",
+        }
+        requested = body.get("algos") or list(allowed)
+        if not isinstance(requested, list):
+            requested = list(allowed)
+        hashes: dict[str, str] = {}
+        raw = text.encode("utf-8")
+        for name in requested:
+            key = str(name or "").lower()
+            if key in allowed:
+                hashes[key] = hashlib.new(allowed[key], raw).hexdigest()
+            elif key == "crc32":
+                hashes["crc32"] = format(zlib.crc32(raw) & 0xFFFFFFFF, "08x")
+        return {"ok": True, "hashes": hashes, "length": len(raw)}
+
+    # ---------- usage / consent / summon ----------
+    def usage_list(self, query: dict[str, Any]) -> dict[str, Any]:
+        return usage.read(
+            limit=int(query.get("limit") or 200),
+            kind=str(query.get("kind") or ""),
+            query=str(query.get("q") or ""),
+        )
+
+    def usage_clear(self) -> dict[str, Any]:
+        removed = usage.clear()
+        return {"ok": True, "removed": removed}
+
+    def usage_export(self, body: dict[str, Any]) -> dict[str, Any]:
+        fmt = "json" if str(body.get("format") or "").lower() == "json" else "csv"
+        default_name = f"zhss-usage-{datetime.now().strftime('%Y%m%d')}." + fmt
+        target = winutil.save_file(
+            title="导出使用记录",
+            default_name=default_name,
+            initial_dir=str(paths.DATA_DIR),
+            filter_spec="JSON|*.json|CSV|*.csv|所有文件|*.*",
+        )
+        if not target:
+            return {"ok": False, "cancelled": True}
+        count = usage.export(target, fmt)
+        return {"ok": True, "path": target, "count": count}
+
+    @_atomic
+    def consent_accept(self, body: dict[str, Any]) -> dict[str, Any]:
+        version = int(body.get("version") or config.CONSENT_VERSION)
+        if version < config.CONSENT_VERSION:
+            raise ApiError("授权声明版本过旧，请刷新页面后重试")
+        current = config.load_settings()
+        app = dict(current.get("app") or {})
+        app["consent_version"] = config.CONSENT_VERSION
+        app["consent_at"] = models.now_iso()
+        current["app"] = app
+        saved = config.save_settings(current)
+        usage.record("consent", f"v{config.CONSENT_VERSION}", "已阅读并同意授权声明")
+        return {
+            "ok": True,
+            "consent": {
+                "required": False,
+                "version": config.CONSENT_VERSION,
+                "accepted_at": app["consent_at"],
+            },
+            "settings": saved,
+        }
+
+    def hotkey_status(self) -> dict[str, Any]:
+        if self.ctx.hotkey is None:
+            return {"ok": True, "supported": False, "enabled": False,
+                    "registered": False, "tray": False, "combo": "", "error": "未启用"}
+        return {"ok": True, **self.ctx.hotkey.status()}
+
+    def summon(self) -> dict[str, Any]:
+        fired = self.ctx.summon_event.wait(25)
+        mode = self.ctx.summon_mode if fired else ""
+        if fired:
+            self.ctx.summon_event.clear()
+        return {"ok": True, "summon": bool(fired), "mode": mode}
 
     # ---------- scan / import ----------
     def scan(self, body: dict[str, Any]) -> dict[str, Any]:
@@ -511,7 +808,24 @@ class Api:
         merged = config.deep_merge(current, body or {})
         saved = config.save_settings(merged)
         runtime.refresh()
-        theme = str((saved.get("app") or {}).get("theme") or "system").lower()
+        before_app = current.get("app") or {}
+        after_app = saved.get("app") or {}
+        hotkey_keys = ("hotkey", "hotkey_enabled", "tray_resident")
+        changed_hotkey = any(before_app.get(k) != after_app.get(k) for k in hotkey_keys)
+        if changed_hotkey and self.ctx.hotkey is not None:
+            self.ctx.hotkey.reload()
+        before_fs = current.get("filesearch") or {}
+        after_fs = saved.get("filesearch") or {}
+        if (before_fs.get("roots") or []) != (after_fs.get("roots") or []) or \
+                str(before_fs.get("scope") or "common") != str(after_fs.get("scope") or "common") or \
+                str(before_fs.get("backend") or "everything") != str(after_fs.get("backend") or "everything"):
+            filesearch.start_build()
+        changed = [k for k in ("hotkey", "hotkey_enabled", "tray_resident",
+                               "hardware_acceleration", "theme", "close_guard")
+                   if before_app.get(k) != after_app.get(k)]
+        if changed:
+            usage.record("settings", ", ".join(changed), "app")
+        theme = str(after_app.get("theme") or "system").lower()
         titlebar = winutil.set_titlebar_theme(paths.APP_TITLE, not winutil.theme_is_light(theme))
         return {"ok": True, "settings": saved, "titlebar": bool(titlebar)}
 
@@ -529,6 +843,13 @@ class Api:
         dark = not winutil.theme_is_light("system")
         return {"ok": True, "dark": dark, "theme": "dark" if dark else "light"}
 
+    def window_ready(self, body: dict[str, Any]) -> dict[str, Any]:
+        token = str(body.get("token") or "").strip()[:64]
+        if token:
+            self.ctx.window_ready_token = token
+            self.ctx.window_ready_at = time.time()
+        return {"ok": True}
+
     def window_action(self, body: dict[str, Any]) -> dict[str, Any]:
         action = str(body.get("action") or "").strip().lower()
         if action == "minimize":
@@ -537,6 +858,18 @@ class Api:
             winutil.window_toggle_maximize(paths.APP_TITLE)
         elif action == "drag":
             winutil.start_window_drag(paths.APP_TITLE)
+        elif action == "hide":
+            # Close the app window but keep the local server + hotkey/tray
+            # alive; the global shortcut reopens it.  Refuse if the tray icon
+            # is not actually present, otherwise the app would become
+            # invisible with no way to bring it back.
+            status = self.ctx.hotkey.status() if self.ctx.hotkey is not None else {}
+            if not status.get("tray"):
+                raise ApiError("托盘图标不可用，无法最小化到托盘；请直接退出或检查系统托盘")
+            log.info("hiding toolbox window to tray")
+            self.ctx.hide_requested = True
+            winutil.close_windows(paths.APP_TITLE)
+            return {"ok": True, "hidden": True, "frameless": bool(self.ctx.frameless)}
         else:
             raise ApiError("未知窗口操作")
         return {"ok": True, "frameless": bool(self.ctx.frameless)}
@@ -688,6 +1021,7 @@ class Api:
             "categories": config.load_categories(),
             "tools": config.load_tools(),
             "tutorials": config.load_tutorials(),
+            "snippets": config.load_snippets(),
             "settings": config.load_settings(),
         }
         Path(target).write_text(json.dumps(bundle, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -740,6 +1074,18 @@ class Api:
             config.save_categories(categories)
             self._save_tools(tools)
             config.save_tutorials(tutorial_items)
+            incoming_snippets = data.get("snippets")
+            if isinstance(incoming_snippets, list):
+                snippets = config.load_snippets()
+                existing_ids = {s.get("id") for s in snippets}
+                for raw in incoming_snippets:
+                    if not isinstance(raw, dict):
+                        continue
+                    item = config.normalize_snippet(raw)
+                    if item["id"] not in existing_ids:
+                        snippets.append(item)
+                        existing_ids.add(item["id"])
+                config.save_snippets(snippets)
             incoming_settings = data.get("settings")
             if isinstance(incoming_settings, dict):
                 config.save_settings(config.deep_merge(config.load_settings(), incoming_settings))
@@ -774,6 +1120,11 @@ class Api:
         script = paths.SCRIPTS_DIR / "restart.vbs"
         if not script.is_file():
             raise ApiError("找不到 App\\scripts\\restart.vbs")
+        if callable(self.ctx.prepare_restart):
+            try:
+                self.ctx.prepare_restart()
+            except Exception:
+                log.exception("prepare_restart failed")
         subprocess.Popen(
             ["wscript.exe", str(script)],
             cwd=str(paths.APP_ROOT),
@@ -783,11 +1134,16 @@ class Api:
         return {"ok": True}
 
     def quit(self) -> dict[str, Any]:
+        log.info("quit requested via API")
         self.ctx.quitting = True
-        # Close the Edge app window explicitly; otherwise it would be left
-        # showing a dead local server.
-        winutil.close_window(paths.APP_TITLE)
-        threading.Timer(0.25, self.ctx.shutdown).start()
+        # Close the window explicitly; otherwise it would be left showing a
+        # dead local server.  The timer must be non-daemon: the HTTP handler
+        # thread is daemon, and a daemon timer dies with the interpreter before
+        # shutdown can kill the native WebView2 helper.
+        winutil.close_windows(paths.APP_TITLE)
+        timer = threading.Timer(0.25, self.ctx.shutdown)
+        timer.daemon = False
+        timer.start()
         return {"ok": True}
 
     def ping(self) -> dict[str, Any]:
@@ -814,6 +1170,18 @@ class Api:
                     return self.close_intent()
                 if path == "/api/ping":
                     return self.ping()
+                if path == "/api/snippets":
+                    return self.snippets_list()
+                if path == "/api/files/status":
+                    return self.files_status()
+                if path == "/api/files/search":
+                    return self.files_search(query)
+                if path == "/api/usage":
+                    return self.usage_list(query)
+                if path == "/api/hotkey/status":
+                    return self.hotkey_status()
+                if path == "/api/summon":
+                    return self.summon()
                 m = re.match(r"^/api/tutorials/([a-zA-Z0-9_-]+)$", path)
                 if m:
                     return self.get_tutorial(m.group(1))
@@ -848,6 +1216,33 @@ class Api:
                 m = re.match(r"^/api/tutorials/([a-zA-Z0-9_-]+)$", path)
                 if m:
                     return self.save_tutorial(m.group(1), body)
+                if path == "/api/snippets":
+                    return self.snippet_save(body)
+                if path == "/api/snippets/seed":
+                    return self.snippet_seed()
+                if path == "/api/snippets/export":
+                    return self.snippet_export()
+                if path == "/api/snippets/import":
+                    return self.snippet_import()
+                m = re.match(r"^/api/snippets/([a-zA-Z0-9_-]+)/use$", path)
+                if m:
+                    return self.snippet_use(m.group(1))
+                if path == "/api/files/reindex":
+                    return self.files_reindex()
+                if path == "/api/files/everything/start":
+                    return self.files_everything_start()
+                if path == "/api/files/open":
+                    return self.files_open(body)
+                if path == "/api/translate":
+                    return self.translate_text(body)
+                if path == "/api/codec/hash":
+                    return self.codec_hash(body)
+                if path == "/api/usage/clear":
+                    return self.usage_clear()
+                if path == "/api/usage/export":
+                    return self.usage_export(body)
+                if path == "/api/consent":
+                    return self.consent_accept(body)
                 if path == "/api/scan":
                     return self.scan(body)
                 if path == "/api/import":
@@ -886,6 +1281,8 @@ class Api:
                     return self.system_theme()
                 if path == "/api/window/action":
                     return self.window_action(body)
+                if path == "/api/window/ready":
+                    return self.window_ready(body)
                 if path == "/api/quit":
                     return self.quit()
                 if path == "/api/restart":
@@ -895,6 +1292,9 @@ class Api:
                 m = re.match(r"^/api/tools/([a-zA-Z0-9_-]+)$", path)
                 if m:
                     return self.delete_tool(m.group(1))
+                m = re.match(r"^/api/snippets/([a-zA-Z0-9_-]+)$", path)
+                if m:
+                    return self.snippet_delete(m.group(1))
                 m = re.match(r"^/api/categories/(.+)$", path)
                 if m:
                     # app.py already URL-unquoted `path`; do not decode twice,

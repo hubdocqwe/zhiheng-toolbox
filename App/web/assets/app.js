@@ -19,6 +19,8 @@
 
   const state = {
     data: null,
+    page: 'tools',
+    quickTab: 'codec',
     filter: 'all',
     category: '',
     search: '',
@@ -29,10 +31,17 @@
     drawer: { id: null, tab: 'overview', loading: false },
     drawerWidth: 440,
     scan: null,
-    palette: { open: false, index: 0, items: [], query: '' },
+    palette: {
+      open: false, index: 0, items: [], query: '',
+      fileQuery: '', fileRows: [], fileLoading: false, fileTimer: null
+    },
     ctxTool: null,
     ctxCategory: null,
     quitPromptOpen: false,
+    quitting: false,
+    categoriesCollapsed: (() => {
+      try { return localStorage.getItem('zhss-categories-collapsed') === '1'; } catch (e) { return false; }
+    })(),
     loading: true,
     themeMode: 'system',
     systemTheme: null
@@ -113,23 +122,35 @@
 
   async function copyText(text) {
     const value = String(text == null ? '' : text);
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
+    let ok = false;
+    let reason = '';
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
         await navigator.clipboard.writeText(value);
-      } else {
+        ok = true;
+      } catch (e) {
+        // Clipboard API rejects when the document is not focused (for example
+        // right after a global-hotkey summon).  Fall through to execCommand.
+        reason = e.message;
+      }
+    }
+    if (!ok) {
+      try {
         const ta = document.createElement('textarea');
         ta.value = value;
         ta.style.position = 'fixed';
         ta.style.opacity = '0';
         document.body.appendChild(ta);
         ta.select();
-        document.execCommand('copy');
+        ok = document.execCommand('copy');
         ta.remove();
+      } catch (e) {
+        reason = reason || e.message;
       }
-      toast('已复制到剪贴板', 'success', 1800);
-    } catch (e) {
-      toast('复制失败：' + e.message, 'error');
     }
+    if (ok) toast('已复制到剪贴板', 'success', 1800);
+    else toast('复制失败：' + (reason || '浏览器未授予剪贴板权限'), 'error');
+    return ok;
   }
 
   function toast(message, type, timeout) {
@@ -391,9 +412,30 @@
   function renderAll() {
     renderNav();
     renderHeader();
-    renderGrid();
+    document.body.dataset.page = state.page;
+    const toolbar = $('#toolbar');
+    if (toolbar) toolbar.hidden = state.page !== 'tools';
+    const empty = $('#empty');
+    if (state.page === 'quick') {
+      if (empty) empty.hidden = true;
+      if (window.ZHSSQuick) window.ZHSSQuick.render(state.quickTab);
+    } else if (state.page === 'usage') {
+      if (empty) empty.hidden = true;
+      if (window.ZHSSQuick) window.ZHSSQuick.renderUsage();
+    } else {
+      renderGrid();
+    }
     renderRuntimePill();
-    if (state.drawer.id) renderDrawer();
+    if (state.drawer.id && state.page === 'tools') renderDrawer();
+  }
+
+  function setPage(page, tab) {
+    state.page = page === 'quick' || page === 'usage' ? page : 'tools';
+    if (tab) state.quickTab = tab;
+    if (state.page !== 'tools' && state.drawer.id) closeDrawer();
+    renderAll();
+    const content = $('.content');
+    if (content && content.scrollTo) content.scrollTo({ top: 0 });
   }
 
   function renderNav() {
@@ -412,13 +454,14 @@
     // distribution the manifest lists tools whose files were not shipped.
     if (counts.available == null) counts.available = counts.all;
     else counts.available = allTools().filter((t) => t.exists).length;
+    // "最近启动" is merged into the usage page as a quick relaunch strip; the
+    // dedicated sidebar entry was mostly a duplicate of the audit history.
     const items = [
       { nav: 'all', icon: 'layers', label: '全部工具', count: counts.available },
-      { nav: 'recent', icon: 'clock', label: '最近启动', count: counts.recent },
       { nav: 'favorites', icon: 'star', label: '我的收藏', count: counts.favorites }
     ];
     let html = items.map((item) => {
-      const active = state.filter === item.nav;
+      const active = state.page === 'tools' && state.filter === item.nav;
       return '<button class="nav-item' + (active ? ' active' : '') + '" data-nav="' + item.nav + '" type="button">' +
         '<span class="nav-icon">' + icon(item.icon) + '</span>' +
         '<span class="nav-label">' + esc(item.label) + '</span>' +
@@ -428,35 +471,61 @@
     if (data && (data.has_categories || hasCategorized())) {
       const cats = (data.categories || []).filter((c) => (c.available != null ? c.available : c.count) > 0);
       html += '<div class="nav-divider"></div>' +
-        '<div class="nav-section"><span>分类</span>' +
+        '<div class="nav-section">' +
+          '<button class="nav-section-toggle" data-nav="toggle-categories" type="button" title="' +
+            (state.categoriesCollapsed ? '展开分类' : '收起分类') + '">' +
+            icon(state.categoriesCollapsed ? 'chevronRight' : 'chevronDown') +
+            '<span>分类</span></button>' +
           '<button class="nav-section-add" data-nav="new-category" type="button" title="新建分类">' + icon('plus') + '</button>' +
         '</div>';
-      html += cats.map((c) => {
-        const active = state.filter === 'category' && state.category === c.name;
+      if (!state.categoriesCollapsed) html += cats.map((c) => {
+        const active = state.page === 'tools' && state.filter === 'category' && state.category === c.name;
         return '<button class="nav-item' + (active ? ' active' : '') + '" data-nav="category" data-category="' + escAttr(c.name) + '" draggable="true" type="button" title="拖拽可调整分类顺序">' +
           '<span class="nav-icon">' + icon('tag') + '</span>' +
           '<span class="nav-label">' + esc(c.name) + '</span>' +
           '<span class="nav-count">' + (c.available != null ? c.available : c.count) + '</span></button>';
       }).join('');
-      if (counts.uncategorized > 0 && (counts.uncategorized_available == null || counts.uncategorized_available > 0)) {
-        const active = state.filter === 'uncategorized';
+      if (!state.categoriesCollapsed && counts.uncategorized > 0 && (counts.uncategorized_available == null || counts.uncategorized_available > 0)) {
+        const active = state.page === 'tools' && state.filter === 'uncategorized';
         html += '<button class="nav-item' + (active ? ' active' : '') + '" data-nav="uncategorized" type="button">' +
           '<span class="nav-icon">' + icon('package') + '</span>' +
           '<span class="nav-label">未分类</span>' +
           '<span class="nav-count">' + (counts.uncategorized_available != null ? counts.uncategorized_available : counts.uncategorized) + '</span></button>';
       }
     }
+    html += '<div class="nav-divider"></div>' +
+      '<div class="nav-section"><span>快捷功能</span></div>' +
+      '<button class="nav-item' + (state.page === 'quick' ? ' active' : '') + '" data-nav="quick" type="button">' +
+        '<span class="nav-icon">' + icon('spark') + '</span>' +
+        '<span class="nav-label">快捷工具</span>' +
+        '<span class="nav-count">' + ((window.ZHSSQuick && window.ZHSSQuick.featureCount) || 6) + '</span></button>' +
+      '<button class="nav-item' + (state.page === 'usage' ? ' active' : '') + '" data-nav="usage" type="button">' +
+        '<span class="nav-icon">' + icon('clock') + '</span>' +
+        '<span class="nav-label">使用记录</span>' +
+        '<span class="nav-count"></span></button>';
     nav.innerHTML = html;
   }
 
   function renderHeader() {
+    const meta = $('#result-meta');
+    if (state.page === 'quick') {
+      $('#page-title').textContent = '快捷工具';
+      $('#page-subtitle').textContent = '编码解码 · 命令片段 · 默认口令 · 反弹 Shell · 文件搜索 · 翻译';
+      if (meta) meta.innerHTML = '';
+      return;
+    }
+    if (state.page === 'usage') {
+      $('#page-title').textContent = '使用记录';
+      $('#page-subtitle').textContent = '本机审计记录 · 不记录命令正文与翻译文本';
+      if (meta) meta.innerHTML = '';
+      return;
+    }
     const title = filterTitle();
     $('#page-title').textContent = title;
     const count = visibleTools().length;
     const demo = state.data && state.data.app && state.data.app.demo;
     const subtitle = (demo ? '演示模式 · ' : '') + '共 ' + count + ' 个工具 · 安全工具 · 一站启动';
     $('#page-subtitle').textContent = subtitle;
-    const meta = $('#result-meta');
     if (meta) {
       let text = '共 <strong>' + count + '</strong> 个工具';
       if (state.search.trim()) text += ' · 搜索 “' + esc(state.search.trim()) + '”';
@@ -796,7 +865,8 @@
           (cmd.source ? '<span class="cmd-source">' + esc(cmd.source) + '</span>' : '') + '</div>' +
         '<code class="cmd-text">' + esc(cmd.command) + '</code>' +
         (cmd.note ? '<p class="cmd-note">' + esc(cmd.note) + '</p>' : '') +
-        '<div class="cmd-actions"><button class="ghost-btn small" data-copy="' + escAttr(cmd.command) + '" type="button">' + icon('copy') + '复制</button>' + runBtn + '</div>' +
+        '<div class="cmd-actions"><button class="ghost-btn small" data-copy="' + escAttr(cmd.command) + '" type="button">' + icon('copy') + '复制</button>' + runBtn +
+          '<button class="ghost-btn small" data-act="save-snippet" data-label="' + escAttr((tool.name || '') + ' · ' + (cmd.label || '示例')) + '" data-command="' + escAttr(cmd.command) + '" data-note="' + escAttr(cmd.note || '') + '" type="button">' + icon('star') + '收藏</button></div>' +
       '</div>';
     }).join('');
     return '<div class="section-title">' + icon('terminal') + '常用命令</div>' + rows +
@@ -847,6 +917,7 @@
       const body = {};
       if (opts.admin) body.admin = true;
       if (opts.params_override) body.params_override = opts.params_override;
+      if (opts.confirm) body.confirm = true;
       const res = await API.runTool(id, body);
       if (res.demo) { toast(res.message || '演示模式不启动真实进程', 'info'); return; }
       if (res.warning) toast(res.warning, 'info', 6000);
@@ -869,8 +940,37 @@
       await refreshProcesses(true);
       renderNav();
     } catch (e) {
+      if (e.data && e.data.need_confirm) {
+        const ok = await confirmRunAuth(tool);
+        if (ok) { opts.confirm = true; return runTool(id, opts); }
+        return;
+      }
       toast(e.message, 'error');
     }
+  }
+
+  function confirmRunAuth(tool) {
+    return new Promise((resolve) => {
+      const overlay = openModal({
+        title: '运行前授权确认',
+        subtitle: '即将启动：' + (tool.name || '工具'),
+        size: 'small',
+        body: '<p style="margin:0 0 12px;font-size:12.5px;line-height:1.75;color:var(--text-2)">' +
+            '请确认你已获得目标系统的合法授权，并仅在授权范围内使用该工具。</p>' +
+          '<label class="check-row"><input type="checkbox" id="run-auth-check"><span>我确认已获得授权</span></label>',
+        footer: '<button class="ghost-btn" data-cancel type="button">取消</button>' +
+          '<button class="primary-btn" data-ok type="button" disabled>确认运行</button>',
+        onClose: () => resolve(false),
+        onMount(el) {
+          const check = $('#run-auth-check', el);
+          const ok = $('[data-ok]', el);
+          check.addEventListener('change', () => { ok.disabled = !check.checked; });
+          $('[data-cancel]', el).onclick = () => { resolve(false); closeModal(el); };
+          ok.onclick = () => { resolve(true); closeModal(el); };
+        }
+      });
+      return overlay;
+    });
   }
 
   async function stopTool(id) {
@@ -886,12 +986,32 @@
     }
   }
 
+  async function quitViaApi() {
+    state.quitting = true;
+    try {
+      await API.quit();
+      // If the window somehow survives (stale title / blocked WM_CLOSE), do
+      // not leave the UI permanently unable to retry.
+      setTimeout(() => { state.quitting = false; state.quitPromptOpen = false; }, 4000);
+    } catch (e) {
+      state.quitting = false;
+      toast(e.message, 'error');
+    }
+  }
+
   async function quitToolbox() {
-    if (state.quitPromptOpen) return;
+    if (state.quitPromptOpen || state.quitting) return;
     state.quitPromptOpen = true;
     let procs = [];
     try {
-      const res = await API.processes();
+      // A hung local server must not leave the quit dialog waiting forever:
+      // without a timeout the X click would be swallowed by the close guard
+      // and subsequent clicks ignored while quitPromptOpen stays true.
+      const res = await Promise.race([
+        API.processes(),
+        new Promise((_, reject) => setTimeout(
+          () => reject(new Error('获取运行中工具超时，请稍后重试')), 3500))
+      ]);
       procs = res.processes || [];
     } catch (e) {
       state.quitPromptOpen = false;
@@ -905,10 +1025,39 @@
       byTool[p.tool_id].count += 1;
     });
     const items = Object.entries(byTool);
+    const appSettings = (state.data && state.data.settings && state.data.settings.app) || {};
+    const hotkey = (state.data && state.data.hotkey) || {};
+    // Only offer "minimize to tray" when the icon is actually present.
+    // Hiding without a reachable tray icon makes the app look uncloseable.
+    const tray = appSettings.tray_resident !== false && !!hotkey.tray;
+    const combo = hotkey.combo || appSettings.hotkey || 'Ctrl+Alt+Q';
     if (!items.length) {
-      const ok = await confirmDialog('当前没有正在运行的工具，确定退出智恒工具箱吗？', '退出工具箱');
-      state.quitPromptOpen = false;
-      if (ok) { try { await API.quit(); } catch (e) {} }
+      if (!tray) {
+        const ok = await confirmDialog('当前没有正在运行的工具，确定退出智恒工具箱吗？', '退出工具箱');
+        state.quitPromptOpen = false;
+        if (ok) await quitViaApi();
+        return;
+      }
+      openModal({
+        title: '关闭工具箱',
+        subtitle: '没有正在运行的工具',
+        size: 'small',
+        body: '<p class="hint" style="margin:0">最小化到托盘后工具箱继续在后台运行，按 <b>' + esc(combo) +
+          '</b> 或双击托盘图标可随时呼出；选择退出则会完全关闭。</p>',
+        footer: '<button class="ghost-btn" data-cancel type="button">取消</button>' +
+          '<button class="ghost-btn" data-hide type="button">最小化到托盘</button>' +
+          '<button class="danger-btn" data-quit type="button">退出工具箱</button>',
+        onClose: () => { state.quitPromptOpen = false; },
+        onMount(el) {
+          $('[data-cancel]', el).onclick = () => closeModal(el);
+          $('[data-hide]', el).onclick = async () => {
+            // Do not close the dialog first: if the tray is unavailable the
+            // API rejects and the user must still see the error/retry.
+            try { await API.windowAction('hide'); } catch (e) { toast(e.message, 'error'); }
+          };
+          $('[data-quit]', el).onclick = () => quitViaApi();
+        }
+      });
       return;
     }
     const list = items.map(([, v]) =>
@@ -922,23 +1071,42 @@
       subtitle: '检测到还有 ' + items.length + ' 个工具在运行',
       size: 'small',
       body: '<div style="max-height:220px;overflow:auto">' + list + '</div>' +
-        '<p class="hint" style="margin:12px 0 0">一键关闭会结束上面这些工具；仅退出工具箱会让它们继续运行。</p>',
+        '<p class="hint" style="margin:12px 0 0">' +
+          (tray ? '最小化到托盘会保留工具箱和正在运行的工具；' : '') +
+          '一键关闭会结束上面这些工具；仅退出工具箱会让它们继续运行。</p>',
       footer: '<button class="ghost-btn" data-cancel type="button">取消</button>' +
+        (tray ? '<button class="ghost-btn" data-hide type="button">最小化到托盘</button>' : '') +
         '<button class="ghost-btn" data-keep type="button">仅退出工具箱</button>' +
         '<button class="danger-btn" data-close-all type="button">一键关闭并退出</button>',
       onClose: () => { state.quitPromptOpen = false; },
       onMount(el) {
         $('[data-cancel]', el).onclick = () => closeModal(el);
-        $('[data-keep]', el).onclick = async () => {
-          closeModal(el);
-          try { await API.quit(); } catch (e) {}
+        const hideBtn = $('[data-hide]', el);
+        if (hideBtn) hideBtn.onclick = async () => {
+          try { await API.windowAction('hide'); } catch (e) { toast(e.message, 'error'); }
         };
+        $('[data-keep]', el).onclick = () => quitViaApi();
         $('[data-close-all]', el).onclick = async () => {
           closeModal(el);
+          state.quitting = true;
+          let failed = 0;
+          let cancelled = 0;
           for (const [id] of items) {
-            try { await API.stopTool(id); } catch (e) {}
+            try {
+              const r = await API.stopTool(id);
+              if (r.cancelled) cancelled += 1;
+              else if (Number(r.failed || 0) > 0) failed += Number(r.failed || 0);
+            } catch (e) {
+              failed += 1;
+            }
           }
-          try { await API.quit(); } catch (e) {}
+          if (failed || cancelled) {
+            const ok = await confirmDialog(
+              '有工具未能停止（可能取消了管理员授权，或权限不足）。仍然退出工具箱吗？未停止的工具会继续运行。',
+              '仍有工具在运行');
+            if (!ok) { state.quitting = false; return; }
+          }
+          await quitViaApi();
         };
       }
     });
@@ -1158,17 +1326,19 @@
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay';
     const size = opts.size ? ' ' + opts.size : '';
+    const dismissible = opts.dismissible !== false;
+    overlay.__locked = !dismissible;
     overlay.innerHTML = '<div class="modal' + size + '" role="dialog" aria-modal="true">' +
       '<div class="modal-head"><div class="modal-title"><h2>' + esc(opts.title || '') + '</h2>' +
         (opts.subtitle ? '<p>' + esc(opts.subtitle) + '</p>' : '') + '</div>' +
-        '<button class="modal-close" data-close type="button" aria-label="关闭">' + icon('close') + '</button></div>' +
+        (dismissible ? '<button class="modal-close" data-close type="button" aria-label="关闭">' + icon('close') + '</button>' : '') + '</div>' +
       '<div class="modal-body">' + (opts.body || '') + '</div>' +
       (opts.footer ? '<div class="modal-foot">' + opts.footer + '</div>' : '') +
     '</div>';
     overlay.__onClose = typeof opts.onClose === 'function' ? opts.onClose : null;
     $('#modal-root').appendChild(overlay);
     overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) closeModal(overlay);
+      if (dismissible && e.target === overlay) closeModal(overlay);
     });
     $$('[data-close]', overlay).forEach((b) => b.addEventListener('click', () => closeModal(overlay)));
     if (opts.onMount) opts.onMount(overlay);
@@ -1598,6 +1768,92 @@
     });
   }
 
+  // Single source of truth for the authorization text.  The first-run gate,
+  // the "查看授权声明" modal and the About page must not drift apart.
+  const AUTH_PARAGRAPHS = [
+    '本工具箱仅面向<b>已获得合法授权</b>的安全测试、教学研究与内部运维场景。使用前请确认你对目标系统拥有书面授权，并严格遵守测试范围与时间窗口。',
+    '严禁将本工具箱用于任何未授权访问、数据窃取、破坏、拒绝服务或其他违法用途。使用者须遵守当地法律法规，并对自身行为承担全部责任。',
+    '工具箱收录的工具来自互联网公开渠道，仅提供聚合管理与启动便利；工具本身的版权归原作者所有。工具可能存在缺陷或版本滞后，使用风险由使用者自行承担。',
+    '全局快捷键、文件搜索、翻译与使用记录均在本机运行；翻译文本会发送至第三方翻译服务，请勿翻译敏感数据。文件搜索只索引用户配置的目录，打开文件前会校验路径。',
+  ];
+
+  function authParagraphsHtml() {
+    return AUTH_PARAGRAPHS.map((p) => '<p>' + p + '</p>').join('');
+  }
+
+  function openAuthorization() {
+    const consent = (state.data && state.data.consent) || {};
+    openModal({
+      title: '授权声明',
+      subtitle: '智恒工具箱使用授权、数据与隐私说明',
+      size: 'medium',
+      body: '<div class="consent-body">' + authParagraphsHtml() +
+        '<p class="hint">声明版本 v' + esc(consent.version || 1) +
+        '；确认时间：' + esc(consent.accepted_at || '未确认') + '</p></div>',
+      footer: '<button class="primary-btn" data-cancel type="button">关闭</button>',
+      onMount(el) { $('[data-cancel]', el).onclick = () => closeModal(el); }
+    });
+  }
+
+  function showConsent() {
+    const consent = (state.data && state.data.consent) || {};
+    const version = consent.version || 1;
+    openModal({
+      title: '使用授权提醒',
+      subtitle: '首次使用或声明更新后需要确认',
+      dismissible: false,
+      size: 'medium',
+      body: '<div class="consent-body">' + authParagraphsHtml() + '</div>' +
+        '<label class="check-row consent-check"><input type="checkbox" id="consent-check">' +
+          '<span>我已阅读并同意上述声明，并确认仅在授权范围内使用</span></label>',
+      footer: '<button class="primary-btn" id="consent-accept" type="button" disabled>进入工具箱</button>',
+      onMount(el) {
+        const check = $('#consent-check', el);
+        const accept = $('#consent-accept', el);
+        check.addEventListener('change', () => { accept.disabled = !check.checked; });
+        accept.addEventListener('click', async () => {
+          if (!check.checked) return;
+          accept.disabled = true;
+          try {
+            const res = await API.consent(version);
+            if (state.data) {
+              state.data.consent = Object.assign({}, state.data.consent, res.consent);
+              state.data.settings = res.settings || state.data.settings;
+            }
+            closeModal(el);
+            toast('已记录授权确认，仅限授权测试', 'success');
+            applyDeepLink();
+          } catch (e) {
+            toast(e.message, 'error');
+            accept.disabled = false;
+          }
+        });
+      }
+    });
+  }
+
+  async function pollSummon() {
+    // Long-poll the local server: the global hotkey/tray sets this event so an
+    // already-open window opens the command palette (or settings) without a
+    // reload.  Mirrors the close-intent long-poll.
+    while (true) {
+      try {
+        const res = await API.summon();
+        if (res.summon) {
+          const top = $('#modal-root .modal-overlay:last-child');
+          if (top && top.__locked) continue;
+          if (top) closeModal(top);
+          if (res.mode === 'settings') openSettings();
+          else if (res.mode === 'usage') setPage('usage');
+          else if (res.mode === 'quick') setPage('quick', 'codec');
+          else openPalette();
+        }
+      } catch (e) {
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
+  }
+
   async function pollCloseIntent() {
     // The native X is intercepted in Python; this long-poll wakes the page so
     // it can show the same three-choice quit dialog before the window closes.
@@ -1630,6 +1886,31 @@
       '<dd><strong>' + esc(version) + '</strong>' + (path ? '<div class="hint mono" style="margin-top:2px;overflow-wrap:anywhere">' + esc(path) + '</div>' : '') + '</dd>';
   }
 
+  function hotkeyStatusText(h) {
+    if (!h) return '未启用';
+    if (!h.supported) return h.error || '仅 Windows 可用';
+    if (h.enabled === false) return '全局快捷键已关闭';
+    if (h.registered) {
+      return '已注册' + (h.tray ? ' · 托盘常驻' : (h.tray_error ? ' · ' + h.tray_error : ''));
+    }
+    return h.error || '未注册';
+  }
+
+  function filesearchStatusText(f) {
+    if (!f) return '尚未建立索引';
+    if (f.backend === 'everything') {
+      return 'Everything ' + (f.everything_version || '') + ' · 全盘即时搜索';
+    }
+    if (f.preferred_backend === 'everything' && !f.everything_ready) {
+      return 'Everything 未运行，已回退本地索引' + (f.everything_error ? ' · ' + f.everything_error : '');
+    }
+    const scope = f.scope === 'all' ? '全盘' : '常用目录';
+    if (f.building) return scope + ' · 正在建立索引… 已收录 ' + (f.entries || 0) + ' 项';
+    const roots = (f.roots && f.roots.length) ? f.roots : (f.default_roots || []);
+    return scope + ' · 已索引 ' + (f.entries || 0) + ' 项 · ' + roots.length + ' 个目录' +
+      (f.truncated ? ' · 已达上限' : '') + (f.error ? ' · ' + f.error : '');
+  }
+
   function openSettings() {
     const settings = (state.data && state.data.settings) || {};
     const app = settings.app || {};
@@ -1645,14 +1926,52 @@
       '</div></div>' +
       '<div class="form-section"><div class="form-section-title">启动</div>' +
         '<div class="form-grid" style="margin-bottom:10px"><div class="field"><label>窗口模式</label><select id="set-shell">' +
-          '<option value="edge"' + (app.shell !== 'auto' ? ' selected' : '') + '>应用窗口（Edge / 默认 Chromium 浏览器，无地址栏）</option>' +
-          '<option value="auto"' + (app.shell === 'auto' ? ' selected' : '') + '>自动（pywebview，需要 .NET）</option>' +
+          '<option value="auto"' + (app.shell === 'auto' ? ' selected' : '') + '>内置窗口（WebView2，推荐）</option>' +
+          '<option value="edge"' + (app.shell !== 'auto' ? ' selected' : '') + '>Edge / Chromium 应用窗口（无地址栏）</option>' +
         '</select></div></div>' +
-        '<div class="hint" style="margin-top:4px">优先使用 Edge；未安装时自动改用系统默认的 Chromium 内核浏览器（Chrome / Brave / Vivaldi 等），仍没有才回退普通浏览器窗口。</div>' +
+        '<div class="hint" style="margin-top:4px">内置窗口不再经过浏览器，邮件和网页平台也会用工具箱自己的窗口打开；WebView2 不可用或关闭硬件加速时自动回退 Edge，再回退默认浏览器。</div>' +
         '<div class="check-row"><input type="checkbox" id="set-console"' + (launch.keep_console !== false ? ' checked' : '') + '><label for="set-console">命令行工具退出后保留控制台窗口</label></div>' +
         '<div class="hint" style="margin-top:6px">Python / Java / EXE 的命令行窗口会停留在最后一行，方便查看输出。</div>' +
         '<div class="check-row" style="margin-top:8px"><input type="checkbox" id="set-close-guard"' + (app.close_guard !== false ? ' checked' : '') + '><label for="set-close-guard">点右上角关闭按钮时，先弹出退出选择</label></div>' +
-        '<div class="hint" style="margin-top:4px">需要全局鼠标钩子；若安全软件拦截可关闭。修改后下次启动生效。</div></div>' +
+        '<div class="hint" style="margin-top:4px">关闭守卫需要全局鼠标钩子；若安全软件拦截可关闭。修改后下次启动生效。</div>' +
+        '<div class="check-row" style="margin-top:8px"><input type="checkbox" id="set-confirm-run"' + (launch.confirm_run ? ' checked' : '') + '><label for="set-confirm-run">每次运行工具前确认已获得授权</label></div>' +
+        '<div class="hint" style="margin-top:4px">适合共用电脑或演示环境；开启后每次启动工具都会先弹授权确认。</div></div>' +
+      '<div class="form-section"><div class="form-section-title">全局快捷键与托盘</div>' +
+        '<div class="check-row"><input type="checkbox" id="set-hotkey-enabled"' + (app.hotkey_enabled !== false ? ' checked' : '') + '><label for="set-hotkey-enabled">启用全局快捷键</label></div>' +
+        '<div class="check-row" style="margin-top:6px"><input type="checkbox" id="set-tray"' + (app.tray_resident !== false ? ' checked' : '') + '><label for="set-tray">关闭窗口后驻留系统托盘，快捷键可随时呼出</label></div>' +
+        '<div class="form-grid" style="margin-top:10px">' +
+          '<div class="field"><label>呼出快捷键</label><input id="set-hotkey" class="mono" readonly value="' + escAttr(app.hotkey || 'Ctrl+Alt+Q') + '" placeholder="点击后按下组合键"></div>' +
+          '<div class="field"><label>状态</label><div id="set-hotkey-status" class="hint">' +
+            esc(hotkeyStatusText(state.data && state.data.hotkey)) + '</div></div>' +
+        '</div>' +
+        '<div class="hint" style="margin-top:6px">默认 Ctrl+Alt+Q。点击快捷键输入框后按下新的组合键即可修改；被其他程序占用时状态会提示。</div></div>' +
+      '<div class="form-section"><div class="form-section-title">文件搜索</div>' +
+        '<div class="hint">默认使用 Everything 做全盘即时搜索（需保持 Everything 运行）；未运行时自动回退本地索引，本地索引可选“常用目录 / 全盘”。</div>' +
+        '<div class="btn-row" style="margin-top:10px"><button class="ghost-btn small" id="set-files-reindex" type="button">' + icon('refresh') + '重建索引</button>' +
+          '<span class="hint" id="set-files-status">' + esc(filesearchStatusText(state.data && state.data.filesearch)) + '</span></div></div>' +
+      '<div class="form-section"><div class="form-section-title">翻译</div><div class="form-grid">' +
+        '<div class="field"><label>服务</label><select id="set-trans-provider">' +
+          '<option value="auto"' + (['google', 'edge', 'mymemory'].indexOf((settings.translate || {}).provider) < 0 ? ' selected' : '') + '>自动（Google → MyMemory → Edge）</option>' +
+          '<option value="google"' + ((settings.translate || {}).provider === 'google' ? ' selected' : '') + '>Google</option>' +
+          '<option value="mymemory"' + ((settings.translate || {}).provider === 'mymemory' ? ' selected' : '') + '>MyMemory</option>' +
+          '<option value="edge"' + ((settings.translate || {}).provider === 'edge' ? ' selected' : '') + '>Microsoft Edge</option>' +
+        '</select></div>' +
+        '<div class="field"><label>默认目标语言</label><select id="set-trans-target">' +
+          ((state.data && state.data.translate && state.data.translate.languages) || []).filter((l) => l.id !== 'auto').map((l) =>
+            '<option value="' + escAttr(l.id) + '"' + (((settings.translate || {}).target || 'zh-CN') === l.id ? ' selected' : '') + '>' + esc(l.label) + '</option>').join('') +
+        '</select></div>' +
+      '</div><div class="hint" style="margin-top:6px">免密钥调用 Google / MyMemory / Microsoft Edge 接口；文本会发送至第三方服务，请勿翻译敏感数据。</div></div>' +
+      '<div class="form-section"><div class="form-section-title">兼容性</div>' +
+        '<div class="check-row"><input type="checkbox" id="set-hw-accel"' + (app.hardware_acceleration !== false ? ' checked' : '') + '><label for="set-hw-accel">启用浏览器硬件加速（窗口黑屏/花屏时取消勾选）</label></div>' +
+        '<div class="hint" style="margin-top:6px">Java 工具的 Java2D Direct3D/DirectDraw 硬件加速已默认关闭（Burp 界面变色修复）。若工具箱窗口黑屏，可关闭本项后重启，或运行根目录“启动工具箱 - 兼容模式”。</div></div>' +
+      '<div class="form-section"><div class="form-section-title">授权与使用记录</div>' +
+        '<div class="hint">授权声明版本 v' + esc((state.data && state.data.consent && state.data.consent.version) || 1) +
+          '；确认时间：' + esc((state.data && state.data.consent && state.data.consent.accepted_at) || '未确认') + '</div>' +
+        '<div class="btn-row" style="margin-top:10px">' +
+          '<button class="ghost-btn small" id="set-consent-view" type="button">' + icon('shield') + '查看授权声明</button>' +
+          '<button class="ghost-btn small" id="set-consent-reset" type="button">重新显示授权提醒</button>' +
+          '<button class="ghost-btn small" id="set-usage" type="button">' + icon('clock') + '打开使用记录</button>' +
+        '</div></div>' +
       '<div class="form-section"><div class="form-section-title">运行时</div><div id="settings-runtime">' + runtimeSectionHtml() + '</div>' +
         '<div class="btn-row" style="margin-top:10px"><button class="ghost-btn small" id="set-check-runtime" type="button">' + icon('refresh') + '重新检测</button></div>' +
         '<div class="hint" style="margin-top:6px">运行时统一放在 <span class="mono">runtime\\python3</span> 和 <span class="mono">runtime\\Java_path</span> 下，整个工具箱可直接复制搬走。</div></div>' +
@@ -1684,16 +2003,92 @@
           const shell = $('#set-shell', el).value;
           const keep = $('#set-console', el).checked;
           const guard = $('#set-close-guard', el).checked;
+          const confirmRun = $('#set-confirm-run', el).checked;
+          const hotkeyEnabled = $('#set-hotkey-enabled', el).checked;
+          const hotkey = ($('#set-hotkey', el).value || 'Ctrl+Alt+Q').trim();
+          const tray = $('#set-tray', el).checked;
+          const hwAccel = $('#set-hw-accel', el).checked;
+          const transProvider = $('#set-trans-provider', el).value;
+          const transTarget = $('#set-trans-target', el).value;
           try {
-            const res = await API.saveSettings({ app: { theme, density, shell, close_guard: guard }, launch: { keep_console: keep } });
+            const res = await API.saveSettings({
+              app: {
+                theme, density, shell, close_guard: guard,
+                hotkey_enabled: hotkeyEnabled, hotkey, tray_resident: tray,
+                hardware_acceleration: hwAccel
+              },
+              launch: { keep_console: keep, confirm_run: confirmRun },
+              translate: { provider: transProvider, target: transTarget }
+            });
             applyTheme(theme, false, theme === 'system' ? (state.systemTheme || undefined) : undefined);
             document.documentElement.dataset.density = density;
             state.data.settings = res.settings;
+            try {
+              const hs = await API.hotkeyStatus();
+              state.data.hotkey = hs;
+            } catch (e) {}
             closeModal(el);
             toast('设置已保存', 'success');
-            renderGrid();
+            if (state.page === 'tools') renderGrid();
+            else renderNav();
           } catch (e) { toast(e.message, 'error'); }
         };
+        const hotkeyInput = $('#set-hotkey', el);
+        if (hotkeyInput) {
+          hotkeyInput.addEventListener('click', () => hotkeyInput.focus());
+          hotkeyInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Tab') return;
+            e.preventDefault();
+            if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return;
+            const mods = [];
+            if (e.ctrlKey) mods.push('Ctrl');
+            if (e.altKey) mods.push('Alt');
+            if (e.shiftKey) mods.push('Shift');
+            if (e.metaKey) mods.push('Win');
+            const key = e.key;
+            const single = key.length === 1 && /[a-zA-Z0-9`\-=[\]\\;',./ ]/.test(key);
+            const fnKey = /^F([1-9]|1[0-9]|2[0-4])$/.test(key);
+            if (!single && !fnKey) {
+              toast('请使用字母、数字、F1-F12 或空格等按键', 'error');
+              return;
+            }
+            if (!mods.length) {
+              toast('快捷键至少需要一个修饰键（Ctrl / Alt / Shift / Win）', 'error');
+              return;
+            }
+            let label = key === ' ' ? 'Space' : (key.length === 1 ? key.toUpperCase() : key);
+            hotkeyInput.value = mods.join('+') + '+' + label;
+          });
+        }
+        const filesReindex = $('#set-files-reindex', el);
+        if (filesReindex) {
+          filesReindex.onclick = async () => {
+            try {
+              await API.filesReindex();
+              toast('正在重建文件索引…', 'info');
+              const status = $('#set-files-status', el);
+              if (status) status.textContent = '正在建立索引…';
+            } catch (e) { toast(e.message, 'error'); }
+          };
+        }
+        const consentView = $('#set-consent-view', el);
+        if (consentView) consentView.onclick = () => { closeModal(el); openAuthorization(); };
+        const consentReset = $('#set-consent-reset', el);
+        if (consentReset) {
+          consentReset.onclick = async () => {
+            const ok = await confirmDialog('下次启动时会重新显示授权声明并要求勾选确认。继续吗？', '重新显示授权提醒');
+            if (!ok) return;
+            try {
+              const res = await API.saveSettings({ app: { consent_version: 0, consent_at: '' } });
+              state.data.settings = res.settings;
+              if (state.data.consent) state.data.consent.required = true;
+              closeModal(el);
+              showConsent();
+            } catch (e) { toast(e.message, 'error'); }
+          };
+        }
+        const usageBtn = $('#set-usage', el);
+        if (usageBtn) usageBtn.onclick = () => { closeModal(el); setPage('usage'); };
         $('#set-check-runtime', el).onclick = async () => {
           try {
             const res = await API.checkRuntime();
@@ -1944,79 +2339,215 @@
         '</div>' +
         repoHtml +
         '<div class="about-disclaimer">' +
-          '<p>本工具箱仅面向<b>合法授权</b>的安全测试、教学研究与内部运维场景。严禁将其用于任何未授权目标或非法用途；使用者须遵守当地法律法规，并对自身行为承担全部责任。</p>' +
-          '<p>所收录工具均收集自互联网公开渠道，本工具箱仅提供聚合管理与启动便利，不修改、不二次分发任何工具本体；相关工具的版权归原作者所有。</p>' +
-          '<p>工具可能存在缺陷、版本滞后或安全风险。因获取或使用这些工具所产生的一切直接或间接后果，均由使用者自行承担，开发者及所属公司不承担任何责任。</p>' +
-          '<p>如您是某工具的版权方并希望将其移除，请与我们联系，我们将在确认后处理。</p>' +
+          '<p>本工具箱仅限<b>已获得合法授权</b>的安全测试、教学研究与内部运维使用。完整授权条款、数据与隐私说明集中在一处，避免多处文案不一致。</p>' +
+          '<div class="btn-row" style="justify-content:center;margin-top:8px">' +
+            '<button class="ghost-btn small" data-auth type="button">' + icon('shield') + '查看授权声明</button>' +
+          '</div>' +
         '</div>' +
       '</div>',
       footer: '<button class="primary-btn" data-cancel type="button">关闭</button>',
-      onMount(el) { $('[data-cancel]', el).onclick = () => closeModal(el); }
+      onMount(el) {
+        $('[data-cancel]', el).onclick = () => closeModal(el);
+        const authBtn = $('[data-auth]', el);
+        if (authBtn) authBtn.onclick = () => { closeModal(el); openAuthorization(); };
+      }
     });
   }
 
   /* ---------------- command palette ---------------- */
+  function quickActionFor(q) {
+    const m = String(q || '').match(/^(b64d|base64d|b64|base64|urld|url|hexd|hex|md5|翻译|fy)\s+([\s\S]+)$/i);
+    if (!m) return null;
+    const cmd = m[1].toLowerCase();
+    const text = m[2];
+    if (cmd === '翻译' || cmd === 'fy') {
+      return { tab: 'translate', mode: '', text, label: '翻译：' + text.slice(0, 42),
+               detail: '在快捷工具中翻译', badge: '翻译' };
+    }
+    const map = {
+      b64: ['b64enc', 'Base64 编码'], base64: ['b64enc', 'Base64 编码'],
+      b64d: ['b64dec', 'Base64 解码'], base64d: ['b64dec', 'Base64 解码'],
+      url: ['urlenc', 'URL 编码'], urld: ['urldec', 'URL 解码'],
+      hex: ['hexenc', 'Hex 编码'], hexd: ['hexdec', 'Hex 解码'],
+      md5: ['hash', 'Hash 计算']
+    };
+    const [mode, label] = map[cmd];
+    return { tab: 'codec', mode, text, label: label + '：' + text.slice(0, 42),
+             detail: '在编码解码中打开', badge: '编码' };
+  }
+
   function openPalette() {
     if (state.palette.open) return;
     state.palette.open = true;
     state.palette.index = 0;
     state.palette.query = '';
+    state.palette.fileQuery = '';
+    state.palette.fileRows = [];
+    state.palette.fileLoading = false;
+    clearTimeout(state.palette.fileTimer);
     const overlay = document.createElement('div');
     overlay.className = 'palette-overlay';
     overlay.id = 'palette-overlay';
-    overlay.innerHTML = '<div class="palette"><input class="palette-input" id="palette-input" placeholder="搜索工具、命令、指南…" autocomplete="off" spellcheck="false">' +
+    overlay.innerHTML = '<div class="palette"><input class="palette-input" id="palette-input" placeholder="搜索工具、片段、文件，或输入 b64 / 翻译…" autocomplete="off" spellcheck="false">' +
       '<div class="palette-list" id="palette-list"></div>' +
       '<div class="palette-hint"><span><kbd>↑</kbd><kbd>↓</kbd> 选择</span><span><kbd>Enter</kbd> 打开</span><span><kbd>Esc</kbd> 关闭</span></div></div>';
     $('#palette-root').appendChild(overlay);
     const input = $('#palette-input', overlay);
     const list = $('#palette-list', overlay);
-    const render = () => {
-      const q = input.value.trim();
-      state.palette.query = q;
-      let items = allTools().map((t) => ({ t, s: scoreTool(t, q) })).filter((x) => x.s > 0);
-      items.sort((a, b) => b.s - a.s || String(a.t.name).localeCompare(String(b.t.name), 'zh'));
-      items = items.slice(0, 20);
-      state.palette.items = items.map((x) => x.t);
-      if (state.palette.index >= state.palette.items.length) state.palette.index = 0;
-      if (!state.palette.items.length) {
-        list.innerHTML = '<div class="palette-empty">没有匹配的工具</div>';
-        return;
-      }
-      list.innerHTML = state.palette.items.map((t, i) => {
+    if (window.ZHSSQuick) {
+      window.ZHSSQuick.loadSnippets().then(() => {
+        if (state.palette.open) render();
+      });
+    }
+    const rowHtml = (row, i) => {
+      const active = i === state.palette.index ? ' active' : '';
+      if (row.kind === 'tool') {
+        const t = row.tool;
         const ti = typeInfo(t.type);
         const style = '--tint:' + ti.color + ';--tint-bg:' + ti.bg;
-        return '<div class="palette-item' + (i === state.palette.index ? ' active' : '') + '" data-palette-id="' + escAttr(t.id) + '">' +
+        return '<div class="palette-item' + active + '" data-palette-index="' + i + '">' +
           '<div class="tool-icon" style="' + style + '">' + esc(initials(t.name)) + '</div>' +
           '<div class="palette-item-main"><strong>' + esc(t.name) + '</strong><span>' + esc(t.description || t.category || '') + '</span></div>' +
           '<span class="badge" style="' + style + '">' + ti.label + '</span></div>';
-      }).join('');
+      }
+      if (row.kind === 'snippet') {
+        const item = row.item;
+        return '<div class="palette-item' + active + '" data-palette-index="' + i + '">' +
+          '<div class="tool-icon" style="--tint:#4C8DFF;--tint-bg:rgba(76,141,255,.14)">' + icon('terminal') + '</div>' +
+          '<div class="palette-item-main"><strong>' + esc(item.title) + '</strong><span class="mono">' + esc(item.command.slice(0, 90)) + '</span></div>' +
+          '<span class="badge">' + esc(item.category) + '</span></div>';
+      }
+      if (row.kind === 'file') {
+        const item = row.item;
+        return '<div class="palette-item' + active + '" data-palette-index="' + i + '">' +
+          '<div class="tool-icon" style="--tint:#8B5CF6;--tint-bg:rgba(139,92,246,.14)">' + icon(row.item.dir ? 'folder' : 'file') + '</div>' +
+          '<div class="palette-item-main"><strong>' + esc(item.name) + '</strong><span class="mono">' + esc(item.display_path || item.path) + '</span></div>' +
+          '<span class="badge">文件</span></div>';
+      }
+      if (row.kind === 'action') {
+        return '<div class="palette-item' + active + '" data-palette-index="' + i + '">' +
+          '<div class="tool-icon" style="--tint:#22C55E;--tint-bg:rgba(34,197,94,.14)">' + icon('spark') + '</div>' +
+          '<div class="palette-item-main"><strong>' + esc(row.action.label) + '</strong><span>' + esc(row.action.detail) + '</span></div>' +
+          '<span class="badge">' + esc(row.action.badge) + '</span></div>';
+      }
+      return '';
+    };
+    const render = () => {
+      const q = input.value.trim();
+      state.palette.query = q;
+      let tools = allTools().map((t) => ({ t, s: scoreTool(t, q) })).filter((x) => x.s > 0);
+      tools.sort((a, b) => b.s - a.s || String(a.t.name).localeCompare(String(b.t.name), 'zh'));
+      tools = tools.slice(0, q ? 10 : 20);
+      const rows = [];
+      const action = q ? quickActionFor(q) : null;
+      if (action) rows.push({ kind: 'action', action });
+      tools.forEach((x) => rows.push({ kind: 'tool', tool: x.t }));
+      if (q && window.ZHSSQuick) {
+        window.ZHSSQuick.paletteSnippets(q, 6).forEach((item) => rows.push({ kind: 'snippet', item }));
+      }
+      if (q.length >= 2) {
+        if (state.palette.fileQuery !== q) {
+          state.palette.fileQuery = q;
+          state.palette.fileRows = [];
+          state.palette.fileLoading = true;
+          clearTimeout(state.palette.fileTimer);
+          state.palette.fileTimer = setTimeout(async () => {
+            try {
+              const res = await API.filesSearch(q, 6);
+              if (state.palette.open && state.palette.fileQuery === q) {
+                state.palette.fileRows = res.items || [];
+                state.palette.fileLoading = false;
+                render();
+              }
+            } catch (e) {
+              if (state.palette.open && state.palette.fileQuery === q) {
+                state.palette.fileLoading = false;
+                render();
+              }
+            }
+          }, 240);
+        }
+        state.palette.fileRows.forEach((item) => rows.push({ kind: 'file', item }));
+        if (state.palette.fileLoading && !state.palette.fileRows.length) {
+          rows.push({ kind: 'hint', label: '正在搜索文件…' });
+        }
+      } else {
+        state.palette.fileRows = [];
+        state.palette.fileLoading = false;
+        state.palette.fileQuery = '';
+      }
+      state.palette.items = rows.slice(0, 30);
+      if (state.palette.index >= state.palette.items.length) state.palette.index = 0;
+      if (!state.palette.items.length) {
+        list.innerHTML = '<div class="palette-empty">没有匹配的工具、片段或文件</div>';
+        return;
+      }
+      list.innerHTML = state.palette.items.map((row, i) =>
+        row.kind === 'hint'
+          ? '<div class="palette-empty">' + esc(row.label) + '</div>'
+          : rowHtml(row, i)).join('');
       const active = list.querySelector('.palette-item.active');
       if (active) active.scrollIntoView({ block: 'nearest' });
     };
+    const activate = (row) => {
+      if (!row) return;
+      if (row.kind === 'tool') {
+        close();
+        openDrawer(row.tool.id, 'overview');
+        return;
+      }
+      if (row.kind === 'snippet') {
+        close();
+        if (window.ZHSSQuick) window.ZHSSQuick.copySnippet(row.item.id);
+        return;
+      }
+      if (row.kind === 'file') {
+        close();
+        API.filesOpen(row.item.path, false)
+          .then(() => toast('已打开：' + row.item.name, 'success'))
+          .catch((e) => toast(e.message, 'error'));
+        return;
+      }
+      if (row.kind === 'action') {
+        close();
+        if (window.ZHSSQuick) window.ZHSSQuick.open(row.action.tab, row.action.text, row.action.mode);
+      }
+    };
     const close = () => {
       state.palette.open = false;
+      clearTimeout(state.palette.fileTimer);
       overlay.remove();
+      state.palette.items = [];
     };
     input.addEventListener('input', () => { state.palette.index = 0; render(); });
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); state.palette.index = Math.min(state.palette.index + 1, state.palette.items.length - 1); render(); }
-      else if (e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); state.palette.index = Math.max(state.palette.index - 1, 0); render(); }
-      else if (e.key === 'Enter') {
-        e.preventDefault();
-        e.stopPropagation();
-        const t = state.palette.items[state.palette.index];
-        if (t) { close(); openDrawer(t.id, 'overview'); }
-      } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault(); e.stopPropagation();
+        state.palette.index = Math.min(state.palette.index + 1, state.palette.items.length - 1);
+        render();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault(); e.stopPropagation();
+        state.palette.index = Math.max(state.palette.index - 1, 0);
+        render();
+      } else if (e.key === 'Enter') {
+        e.preventDefault(); e.stopPropagation();
+        activate(state.palette.items[state.palette.index]);
+      } else if (e.key === 'Escape') {
+        e.preventDefault(); e.stopPropagation(); close();
+      }
     });
     overlay.addEventListener('click', (e) => {
-      if (e.target === overlay) close();
-      const item = e.target.closest('[data-palette-id]');
-      if (item) { close(); openDrawer(item.dataset.paletteId, 'overview'); }
+      if (e.target === overlay) { close(); return; }
+      const item = e.target.closest('[data-palette-index]');
+      if (item) {
+        const idx = Number(item.dataset.paletteIndex);
+        activate(state.palette.items[idx]);
+      }
     });
     overlay.addEventListener('mousemove', (e) => {
-      const item = e.target.closest('[data-palette-id]');
+      const item = e.target.closest('[data-palette-index]');
       if (item) {
-        const idx = state.palette.items.findIndex((t) => t.id === item.dataset.paletteId);
+        const idx = Number(item.dataset.paletteIndex);
         if (idx >= 0 && idx !== state.palette.index) { state.palette.index = idx; render(); }
       }
     });
@@ -2155,12 +2686,24 @@
     $('#btn-settings').addEventListener('click', openSettings);
     $('#btn-about').addEventListener('click', openAbout);
     $('#btn-menu').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
+    const authNote = $('#auth-note');
+    if (authNote) authNote.addEventListener('click', openAuthorization);
 
     $('#nav').addEventListener('click', (e) => {
       const item = e.target.closest('[data-nav]');
       if (!item) return;
       const nav = item.dataset.nav;
       if (nav === 'new-category') { createCategoryPrompt(); return; }
+      if (nav === 'toggle-categories') {
+        state.categoriesCollapsed = !state.categoriesCollapsed;
+        try { localStorage.setItem('zhss-categories-collapsed', state.categoriesCollapsed ? '1' : '0'); } catch (e) {}
+        renderNav();
+        return;
+      }
+      $('#sidebar').classList.remove('open');
+      if (nav === 'quick') { setPage('quick'); return; }
+      if (nav === 'usage') { setPage('usage'); return; }
+      state.page = 'tools';
       if (nav === 'category') {
         state.filter = 'category';
         state.category = item.dataset.category || '';
@@ -2171,7 +2714,6 @@
       state.search = '';
       const searchEl = $('#search');
       if (searchEl) searchEl.value = '';
-      $('#sidebar').classList.remove('open');
       renderAll();
     });
 
@@ -2343,6 +2885,24 @@
         const edited = await promptDialog('带参运行', '可以修改参数后运行', original);
         if (edited !== null) runTool(id, { params_override: edited });
       }
+      else if (action === 'save-snippet') {
+        const tool = toolById(id);
+        try {
+          await API.saveSnippet({
+            item: {
+              title: act.dataset.label || '命令片段',
+              command: act.dataset.command || '',
+              note: act.dataset.note || '',
+              category: '工具命令',
+              tags: tool ? [tool.name] : [],
+              source: 'tool'
+            }
+          });
+          if (state.data) state.data.snippets_count = (state.data.snippets_count || 0) + 1;
+          renderNav();
+          toast('已收藏到命令片段', 'success');
+        } catch (err) { toast(err.message, 'error'); }
+      }
       else if (action === 'tutorial-edit') openTutorialEditor(id);
       else if (action === 'edit-commands') openCommandEditor(id);
       else if (action === 'import-readme') {
@@ -2409,10 +2969,22 @@
           return;
         }
         const modal = $('#modal-root .modal-overlay:last-child');
-        if (modal) { closeModal(modal); return; }
+        if (modal) {
+          if (!modal.__locked) closeModal(modal);
+          return;
+        }
         if (state.drawer.id) { closeDrawer(); return; }
         hideContextMenu();
       }
+    });
+
+    // The Edge app window still exposes Chromium's native context menu on
+    // empty areas.  Suppress it so the toolbox feels like a desktop app; the
+    // app's own card/category menus and input paste menus keep working.
+    document.addEventListener('contextmenu', (e) => {
+      const target = e.target;
+      if (target && target.closest('input, textarea, [contenteditable="true"], .allow-native-menu')) return;
+      e.preventDefault();
     });
 
     window.addEventListener('resize', hideContextMenu);
@@ -2449,12 +3021,46 @@
     $('#btn-menu').innerHTML = icon('menu');
     $('#btn-settings').innerHTML = icon('settings') + '<span>设置</span>';
     $('#btn-about').innerHTML = icon('info') + '<span>关于</span>';
+    const authNote = $('#auth-note');
+    if (authNote && !authNote.querySelector('svg')) {
+      authNote.insertAdjacentHTML('afterbegin', icon('shield'));
+    }
     $$('[data-view]').forEach((b) => { b.innerHTML = icon(b.dataset.view === 'grid' ? 'grid' : 'list'); });
     updateThemeButton();
   }
 
   async function init() {
+    // Native-window handshake: the backend only accepts a token that it gave
+    // to the helper it just launched, so a blank WebView2 shell can be caught
+    // and retried/fallback instead of leaving an unclosable white window.
+    try {
+      const wtoken = new URLSearchParams(location.search).get('wtoken');
+      if (wtoken) API.windowReady(wtoken).catch(() => {});
+    } catch (e) {}
     initStaticIcons();
+    if (window.ZHSSQuick) {
+      window.ZHSSQuick.init({
+        esc,
+        escAttr,
+        icon,
+        toast,
+        copy: copyText,
+        modal: openModal,
+        closeModal,
+        confirm: confirmDialog,
+        api: API,
+        state: () => state,
+        setPage,
+        openTool: (id) => openDrawer(id, 'overview'),
+        saveTranslateTarget: (target) => savePrefs({ translate: { target } }),
+        onSnippetsChanged: () => {
+          if (state.data && window.ZHSSQuick) {
+            state.data.snippets_count = window.ZHSSQuick.state.snippets.items.length;
+            renderNav();
+          }
+        }
+      });
+    }
     try {
       const savedWidth = parseInt(localStorage.getItem('zhss-drawer-width') || '', 10);
       if (savedWidth) state.drawerWidth = Math.max(340, Math.min(760, savedWidth));
@@ -2469,11 +3075,13 @@
       // Title bar shows the edition (完整版 / 精简版) — the folder name of
       // this copy decides it server-side, and the Edge app window follows.
       document.title = (state.data.app.name || '智恒工具箱') + ' · ' + (state.data.app.name_en || 'ZHSS Toolbox');
-      applyDeepLink();
+      if (state.data.consent && state.data.consent.required) showConsent();
+      else applyDeepLink();
     } catch (e) {
-      /* loadState already rendered the error state */
+      /* loadState already renders the error state */
     }
     pollCloseIntent();
+    pollSummon();
     watchSystemTheme();
     pollSystemTheme();
     // Adaptive polling: the toolbox is a long-lived local page; when the
@@ -2496,11 +3104,20 @@
     const sp = new URLSearchParams(location.search || '');
     const theme = hp.get('theme') || sp.get('theme');
     if (theme === 'light' || theme === 'dark') applyTheme(theme, false);
+    const quick = hp.get('quick') || sp.get('quick');
+    if (quick && ['codec', 'snippets', 'passwords', 'shell', 'files', 'translate'].includes(quick)) {
+      setPage('quick', quick);
+      return;
+    }
+    const usagePage = hp.get('usage') || sp.get('usage');
+    if (usagePage === '1') { setPage('usage'); return; }
     const modal = hp.get('modal') || sp.get('modal');
     if (modal === 'add') { openToolModal(null); return; }
     if (modal === 'settings') { openSettings(); return; }
     if (modal === 'scan') { openScanModal(); return; }
     if (modal === 'about') { openAbout(); return; }
+    const summon = hp.get('summon') || sp.get('summon');
+    if (summon === '1') { setTimeout(() => openPalette(), 80); return; }
     const key = hp.get('tool') || sp.get('tool');
     if (!key) return;
     const tab = hp.get('tab') || sp.get('tab') || 'overview';

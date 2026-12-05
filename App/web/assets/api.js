@@ -22,6 +22,7 @@
     if (!res.ok || (data.ok === false && !data.cancelled)) {
       const err = new Error(data.error || ('请求失败（' + res.status + '）'));
       err.status = res.status;
+      err.data = data;
       throw err;
     }
     return data;
@@ -68,6 +69,30 @@
     quit: () => request('/api/quit', { method: 'POST', body: {} }),
     restart: () => request('/api/restart', { method: 'POST', body: {} }),
     closeIntent: () => request('/api/close-intent'),
+    summon: () => request('/api/summon'),
+    consent: (version) => request('/api/consent', { method: 'POST', body: { version } }),
+    windowReady: (token) => request('/api/window/ready', { method: 'POST', body: { token } }),
+    hotkeyStatus: () => request('/api/hotkey/status'),
+    snippets: () => request('/api/snippets'),
+    saveSnippet: (item) => request('/api/snippets', { method: 'POST', body: { item } }),
+    deleteSnippet: (id) => request('/api/snippets/' + encodeURIComponent(id), { method: 'DELETE' }),
+    useSnippet: (id) => request('/api/snippets/' + encodeURIComponent(id) + '/use', { method: 'POST', body: {} }),
+    seedSnippets: () => request('/api/snippets/seed', { method: 'POST', body: {} }),
+    exportSnippets: () => request('/api/snippets/export', { method: 'POST', body: {} }),
+    importSnippets: () => request('/api/snippets/import', { method: 'POST', body: {} }),
+    filesStatus: () => request('/api/files/status'),
+    filesSearch: (q, limit) => request('/api/files/search?q=' + encodeURIComponent(q || '') + '&limit=' + encodeURIComponent(limit || 50)),
+    filesReindex: () => request('/api/files/reindex', { method: 'POST', body: {} }),
+    filesStartEverything: () => request('/api/files/everything/start', { method: 'POST', body: {} }),
+    filesOpen: (path, reveal) => request('/api/files/open', { method: 'POST', body: { path, reveal: !!reveal } }),
+    translate: (body) => request('/api/translate', { method: 'POST', body: body || {} }),
+    hashText: (text, algos) => request('/api/codec/hash', { method: 'POST', body: { text, algos } }),
+    usage: (params) => {
+      const qs = new URLSearchParams(params || {});
+      return request('/api/usage?' + qs.toString());
+    },
+    usageClear: () => request('/api/usage/clear', { method: 'POST', body: {} }),
+    usageExport: (format) => request('/api/usage/export', { method: 'POST', body: { format } }),
     getTutorial: (id) => request('/api/tutorials/' + encodeURIComponent(id)),
     saveTutorial: (id, body) => request('/api/tutorials/' + encodeURIComponent(id), { method: 'POST', body }),
     importReadme: (id, overwrite) => request('/api/tutorials/' + encodeURIComponent(id) + '/import-readme', { method: 'POST', body: { overwrite: !!overwrite } }),

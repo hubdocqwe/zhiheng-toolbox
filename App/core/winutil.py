@@ -3,6 +3,7 @@ from __future__ import annotations
 import ctypes
 import logging
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -394,6 +395,69 @@ def close_window(title: str) -> bool:
         return False
 
 
+def close_windows(title: str) -> int:
+    """Ask every top-level window with `title` to close; return the count."""
+    if not IS_WINDOWS:
+        return 0
+    hwnds: list[int] = []
+    EnumProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def _cb(hwnd, _lparam):
+        try:
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length > 0:
+                buf = ctypes.create_unicode_buffer(length + 1)
+                user32.GetWindowTextW(hwnd, buf, length + 1)
+                if buf.value == title:
+                    hwnds.append(int(hwnd))
+        except Exception:
+            pass
+        return True
+
+    user32.EnumWindows(EnumProc(_cb), 0)
+    for hwnd in hwnds:
+        try:
+            user32.PostMessageW(hwnd, 0x0112, 0xF060, 0)  # WM_SYSCOMMAND / SC_CLOSE
+            user32.PostMessageW(hwnd, 0x0010, 0, 0)       # WM_CLOSE
+        except Exception:
+            pass
+    return len(hwnds)
+
+
+def close_window_handle(hwnd: int, force: bool = True) -> bool:
+    """Close the exact window that was clicked, not the first same-title one.
+
+    Chromium app windows sometimes ignore a posted WM_CLOSE (especially after
+    a renderer crash), so SC_CLOSE is tried first and a stale window is then
+    force-closed through its owning process.  This is the close-guard fallback
+    for a page that never answered the close-intent poll.
+    """
+    if not IS_WINDOWS or not hwnd:
+        return False
+    try:
+        user32.PostMessageW(hwnd, 0x0112, 0xF060, 0)  # WM_SYSCOMMAND / SC_CLOSE
+        time.sleep(0.6)
+        if not user32.IsWindow(hwnd):
+            return True
+        user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+        time.sleep(0.8)
+        if not user32.IsWindow(hwnd) or not force:
+            return True
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if pid.value:
+            log.warning("close-guard fallback force-closing window pid=%s", pid.value)
+            subprocess.run(
+                ["taskkill", "/PID", str(pid.value), "/T", "/F"],
+                capture_output=True, text=True, timeout=8,
+                creationflags=0x08000000,
+            )
+        return not user32.IsWindow(hwnd)
+    except Exception:
+        log.exception("close_window_handle failed")
+        return False
+
+
 class CloseGuard:
     """Swallow a click on the native close button while tools are running.
 
@@ -423,6 +487,7 @@ class CloseGuard:
         self._hook = None
         self._proc = None
         self._failed = False
+        self._close_hwnd = 0
         self._thread: threading.Thread | None = None
 
     def start(self) -> bool:
@@ -461,6 +526,10 @@ class CloseGuard:
             hwnd = user32.FindWindowW(None, self.title)
             if not hwnd:
                 return False
+            # Remember the exact window under the click: several toolbox
+            # windows can share the title (a native one plus an Edge fallback),
+            # and FindWindowW may return the other one.
+            self._close_hwnd = int(hwnd)
             # Do not require the toolbox to be foreground: clicking the X of a
             # visible-but-inactive window normally closes it in one click.
             # WindowFromPoint makes sure the click really targets this window,
@@ -518,8 +587,12 @@ class CloseGuard:
         try:
             if self.fallback_claimed is not None and self.fallback_claimed():
                 return  # the page consumed the intent and is showing its dialog
-            log.warning("close intent unclaimed after %.0fs; posting WM_CLOSE", self.fallback_timeout)
-            self.fallback_close()
+            log.warning("close intent unclaimed after %.0fs; closing clicked window", self.fallback_timeout)
+            try:
+                self.fallback_close(self._close_hwnd)
+            except TypeError:
+                # Backward-compatible callable without the hwnd argument.
+                self.fallback_close()
         except Exception:
             log.exception("close fallback failed")
 
@@ -645,6 +718,38 @@ def visible_windows() -> dict[int, str]:
 
     user32.EnumWindows(EnumProc(_cb), 0)
     return result
+
+
+def window_owned_by(title: str, pid: int) -> bool:
+    """True when a top-level window with `title` belongs to process `pid`.
+
+    The toolbox can briefly have several windows with the same title (native
+    helper plus an Edge fallback).  Checking the owning PID prevents a stale
+    window from being mistaken for the window we just launched.
+    """
+    if not IS_WINDOWS or not pid:
+        return False
+    EnumProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    found = {"value": False}
+
+    def _cb(hwnd, _lparam):
+        try:
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length > 0:
+                buf = ctypes.create_unicode_buffer(length + 1)
+                user32.GetWindowTextW(hwnd, buf, length + 1)
+                if buf.value == title:
+                    owner = wintypes.DWORD()
+                    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+                    if int(owner.value) == int(pid):
+                        found["value"] = True
+                        return False
+        except Exception:
+            pass
+        return True
+
+    user32.EnumWindows(EnumProc(_cb), 0)
+    return found["value"]
 
 
 class _SHELLEXECUTEINFOW(ctypes.Structure):
@@ -920,6 +1025,12 @@ def ensure_root_launcher() -> bool:
         "$lnk.WorkingDirectory = '" + str(root) + "';"
         "$lnk.IconLocation = (Join-Path '" + str(root) + "' 'App\\web\\assets\\icon-black.ico') + ',0';"
         "$lnk.Save();"
+        "$safe = $ws.CreateShortcut((Join-Path '" + str(root) + "' '启动工具箱 - 兼容模式.lnk'));"
+        "$safe.TargetPath = $lnk.TargetPath;"
+        "$safe.Arguments = 'App\\app.py --safe-mode';"
+        "$safe.WorkingDirectory = '" + str(root) + "';"
+        "$safe.IconLocation = $lnk.IconLocation;"
+        "$safe.Save();"
         "$desk = [Environment]::GetFolderPath('Desktop');"
         "$dpath = Join-Path $desk '智恒工具箱.lnk';"
         "if (-not (Test-Path $dpath)) {"
@@ -988,6 +1099,101 @@ def kill_profile_edge() -> int:
     return kill_profile_browser("msedge.exe")
 
 
+# Live native WebView2 helper processes, keyed by storage bucket (usually the
+# site host).  Keeping one process per bucket avoids WebView2's exclusive
+# user-data-dir lock while preserving cookies/logins for repeat visits.
+_NATIVE_WINDOWS: dict[str, subprocess.Popen] = {}
+
+
+def native_webview_available() -> bool:
+    """True when the bundled pywebview/WebView2 helper can be launched."""
+    if not IS_WINDOWS:
+        return False
+    from . import paths
+    return (
+        (paths.VENDOR_DIR / "webview").is_dir()
+        and (paths.PYTHON_DIR / "pythonw.exe").is_file()
+        and (paths.APP_DIR / "shell_webview.py").is_file()
+    )
+
+
+def open_native_window(target: str, title: str, *, width: int = 1200,
+                       height: int = 820, storage_key: str = "") -> bool:
+    """Open `target` in the toolbox's own WebView2 window (no browser chrome).
+
+    This is the native replacement for open_url_window().  Returns False when
+    the helper is unavailable, hardware acceleration is disabled (the known
+    black-screen case), or the helper exits during startup; callers then fall
+    back to the Edge/Chromium app window.
+    """
+    if not native_webview_available():
+        return False
+    try:
+        from . import config, paths
+        app_cfg = config.load_settings().get("app") or {}
+        if str(app_cfg.get("shell") or "auto").lower() != "auto":
+            return False
+        if not bool(app_cfg.get("hardware_acceleration", True)):
+            return False
+        theme = str(app_cfg.get("theme") or "system").strip().lower()
+        light = theme_is_light(theme)
+        key = storage_key or "shared"
+        bucket = re.sub(r"[^A-Za-z0-9._-]+", "-", key).strip("-.")[:48] or "shared"
+        running = _NATIVE_WINDOWS.get(bucket)
+        if running is not None and running.poll() is None:
+            # Already showing this site: do not spawn a second WebView2 that
+            # would fight over the same user-data folder.
+            return True
+        edition = re.sub(r"[^A-Za-z0-9]+", "", paths.APP_EDITION) or "full"
+        storage = (Path(os.environ.get("LOCALAPPDATA") or os.environ.get("TEMP")
+                        or str(Path.home())) / "ZHSS-Toolbox"
+                   / f"webview-site-{edition}-{bucket}")
+        storage.mkdir(parents=True, exist_ok=True)
+        argv = [
+            str(paths.PYTHON_DIR / "pythonw.exe"),
+            str(paths.APP_DIR / "shell_webview.py"),
+            "--url", target,
+            "--title", title or "智恒工具箱",
+            "--width", str(max(720, width)),
+            "--height", str(max(480, height)),
+            "--x", "160", "--y", "90",
+            "--background", "#F8F9FC" if light else "#0F131A",
+            "--storage", str(storage),
+            "--icon", str(paths.WEB_DIR / "assets" / "icon.ico"),
+        ]
+        proc = subprocess.Popen(argv, cwd=str(paths.APP_ROOT),
+                                stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+        _NATIVE_WINDOWS[bucket] = proc
+        # WebView2 needs a moment to load pythonnet; only a fast exit means
+        # the helper could not start at all.
+        deadline = time.time() + 1.5
+        while time.time() < deadline:
+            if proc.poll() is not None:
+                _NATIVE_WINDOWS.pop(bucket, None)
+                return False
+            time.sleep(0.15)
+        return True
+    except Exception:
+        log.exception("native site window launch failed")
+        return False
+
+
+def shell_execute(file: str, params: str = "", cwd: str = "",
+                  show: int = 1) -> bool:
+    """Launch a GUI program through ShellExecuteW (no shell string parsing)."""
+    if not IS_WINDOWS:
+        return False
+    try:
+        rc = shell32.ShellExecuteW(None, "open", str(file), str(params),
+                                   str(cwd) or None, int(show))
+        return int(rc) > 32
+    except Exception:
+        log.exception("ShellExecuteW failed for %s", file)
+        return False
+
+
 def open_url_window(target: str) -> bool:
     """Open `target` in a chromeless app window of Edge or another Chromium browser.
 
@@ -1003,7 +1209,10 @@ def open_url_window(target: str) -> bool:
     try:
         # Lazy import: winutil must stay dependency-free at module load time.
         from . import config
-        theme = str((config.load_settings().get("app") or {}).get("theme") or "system").strip().lower()
+        app_cfg = config.load_settings().get("app") or {}
+        theme = str(app_cfg.get("theme") or "system").strip().lower()
+        disable_gpu = (not bool(app_cfg.get("hardware_acceleration", True))
+                       or os.environ.get("ZHSS_DISABLE_GPU") == "1")
         suffix = {"light": "light", "dark": "dark"}.get(theme, "system")
         profile_root = Path(os.environ.get("LOCALAPPDATA") or os.environ.get("TEMP")
                             or str(Path.home())) / "ZHSS-Toolbox"
@@ -1013,6 +1222,8 @@ def open_url_window(target: str) -> bool:
         # process color scheme and break system-theme sync.
         argv = [str(browser), "--app=" + target, "--user-data-dir=" + str(profile),
                 "--no-first-run", "--no-default-browser-check"]
+        if disable_gpu:
+            argv.append("--disable-gpu")
         subprocess.Popen(argv, shell=False)
         return True
     except Exception:

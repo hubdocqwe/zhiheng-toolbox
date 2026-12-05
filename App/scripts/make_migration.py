@@ -93,8 +93,13 @@ def _exclusion_args(prefix: str) -> list[str]:
         j("data\\migration.log"),
         j("data\\migration-last.json"),
         j("data\\migration-progress.json"),
+        j("data\\usage.jsonl"),
+        j("data\\usage.1.jsonl"),
+        j("data\\file-index.json"),
+        j("data\\file-index.json.tmp"),
+        j("data\\backups"),
+        j("tools\\ops\\everything\\Everything.db"),
         j("config\\backups"),
-        j("App\\vendor"),
     ]
 
 
@@ -110,11 +115,15 @@ def _excluded(rel: Path) -> bool:
         return True
     if low[0] == "logs":
         return True
-    if low[0] == "app" and len(low) >= 2 and low[1] == "vendor":
-        return True
     if low[0] == "config" and len(low) >= 2 and low[1] == "backups":
         return True
-    if low[0] == "data" and len(low) >= 2 and low[1] in {"run", "duplicates", "icons"}:
+    if low[0] == "data" and len(low) >= 2 and low[1] in {"run", "duplicates", "icons", "backups"}:
+        return True
+    if rel.as_posix().lower() == "tools/ops/everything/everything.db":
+        return True
+    if low[0] == "data" and len(low) >= 2 and (
+            low[1].startswith("usage.") or low[1].startswith("usage.jsonl")
+            or low[1].startswith("file-index.json")):
         return True
     if rel.as_posix().lower() in {
         "data/instance.json", "data/processes.json",
@@ -203,7 +212,32 @@ def _make_stage() -> tuple[Path, Path]:
         else:
             shutil.copytree(src, dst, copy_function=_link_or_copy,
                             dirs_exist_ok=True, ignore_dangling_symlinks=True)
+    _sanitize_staged_settings(folder)
     return stage, folder
+
+
+def _sanitize_staged_settings(folder: Path) -> None:
+    """Reset acceptance state so a fresh package still shows the auth notice.
+
+    The staging tree is hardlinked, so unlink before writing: this must not
+    modify the developer's own config/settings.json.
+    """
+    path = folder / "config" / "settings.json"
+    if not path.is_file():
+        return
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        if not isinstance(data, dict):
+            return
+        app = data.setdefault("app", {})
+        if isinstance(app, dict):
+            app["consent_version"] = 0
+            app["consent_at"] = ""
+        path.unlink()
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+                        encoding="utf-8")
+    except Exception:
+        print("警告：打包时重置授权状态失败，新用户可能看不到授权提醒")
 
 
 def _rmtree_retry(path: Path, attempts: int = 4, wait: float = 2.0) -> None:

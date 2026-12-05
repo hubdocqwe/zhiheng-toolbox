@@ -36,6 +36,9 @@
       <nav class="nav" id="nav" aria-label="工具导航"></nav>
 
       <div class="sidebar-footer">
+        <button class="auth-note" id="auth-note" type="button" title="本工具箱仅限已获得授权的安全测试与教学使用">
+          <span class="auth-note-dot"></span><span>仅限授权测试</span>
+        </button>
         <div class="runtime-pill" id="runtime-pill">
           <span class="dot"></span><span>正在检测运行环境…</span>
         </div>
@@ -68,7 +71,7 @@
       </header>
 
       <section class="content">
-        <div class="toolbar">
+        <div class="toolbar" id="toolbar">
           <div class="result-meta" id="result-meta"></div>
           <div class="toolbar-right">
             <label class="sort-wrap">
@@ -103,6 +106,7 @@
   <script src="/assets/icons.js"></script>
   <script src="/assets/pinyin-pro.min.js" defer></script>
   <script src="/assets/api.js"></script>
+  <script src="/assets/quick.js"></script>
   <script src="/assets/app.js"></script>
 </body>
 </html>

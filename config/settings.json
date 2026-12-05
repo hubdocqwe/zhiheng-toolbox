@@ -8,8 +8,14 @@
     "density": "comfortable",
     "view": "grid",
     "sort": "default",
-    "shell": "edge",
+    "shell": "auto",
     "close_guard": true,
+    "hotkey_enabled": true,
+    "hotkey": "Ctrl+Alt+Q",
+    "tray_resident": true,
+    "hardware_acceleration": true,
+    "consent_version": 0,
+    "consent_at": "",
     "repo_url": "https://github.com/hubdocqwe/zhiheng-toolbox",
     "repo_label": "开源项目"
   },
@@ -23,6 +29,18 @@
   "launch": {
     "keep_console": true,
     "confirm_run": false
+  },
+  "filesearch": {
+    "roots": [],
+    "scope": "all",
+    "max_entries": 300000,
+    "auto_refresh_hours": 6,
+    "backend": "everything",
+    "everything_path": ""
+  },
+  "translate": {
+    "provider": "auto",
+    "target": "zh-CN"
   },
   "ui": {
     "last_filter": "all",

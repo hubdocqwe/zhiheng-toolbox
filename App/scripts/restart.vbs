@@ -17,6 +17,9 @@ If fso.FileExists(instance) Then
   If m.Count > 0 Then
     pid = m(0).SubMatches(0)
     Set sh = CreateObject("WScript.Shell")
+    ' No /T here: this script itself is a child of the app, and /T would kill
+    ' it before it can relaunch.  /api/restart already stopped the native
+    ' WebView2 helper, so no orphan holds the data folder.
     sh.Run "taskkill /F /PID " & pid, 0, True
   End If
 End If

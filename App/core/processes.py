@@ -169,6 +169,31 @@ class ProcessRegistry:
             }
             self._save()
 
+    def release_all_jobs(self) -> int:
+        """Detach running tools from our Job Objects before the app exits.
+
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE is used for the "stop" button; if the
+        process just exits with the handles open, Windows would also kill every
+        tool on "仅退出工具箱".  Closing the handles without killing is the
+        documented "keep tools running" behaviour; the next launch re-adopts
+        the still-running PIDs from processes.json.
+        """
+        released = 0
+        with self._lock:
+            for item in self._items.values():
+                popen = item.get("popen")
+                release = getattr(popen, "release", None)
+                if release is None:
+                    continue
+                try:
+                    release()
+                    released += 1
+                except Exception:
+                    log.exception("failed to release job handle for pid %s", item.get("pid"))
+        if released:
+            log.info("released %d job handle(s); running tools stay alive", released)
+        return released
+
     def cleanup(self) -> None:
         with self._lock:
             dead = []

@@ -9,6 +9,7 @@ import threading
 import webbrowser
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from . import config, paths, processes, winutil
 from .env import runtime
@@ -19,6 +20,24 @@ CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
 _JOB_KILL_ON_CLOSE = 0x2000
 _JOB_OBJECT_EXTENDED_LIMIT_INFORMATION = 9
+
+# Java2D's Direct3D/DirectDraw pipelines can corrupt Swing colours on some
+# Windows GPUs (Burp showed a pink/grey background that turned bright yellow
+# after a repaint).  GDI software rendering is the reliable fallback; the
+# flags are harmless for non-Swing jars and can be overridden by a tool's own
+# jvm_args with the same -D key.
+JAVA_RENDER_ARGS = ("-Dsun.java2d.d3d=false", "-Dsun.java2d.noddraw=true")
+
+
+def _with_java_render_args(args: list[str]) -> list[str]:
+    out = list(args)
+    existing = {a.split("=", 1)[0].strip().lower() for a in out if a.startswith("-D")}
+    for flag in JAVA_RENDER_ARGS:
+        key = flag.split("=", 1)[0].lower()
+        if key not in existing:
+            out.append(flag)
+            existing.add(key)
+    return out
 
 if os.name == "nt":
     class _IO_COUNTERS(ctypes.Structure):
@@ -187,6 +206,7 @@ def display_command(tool: dict[str, Any]) -> str:
         jvm = [paths.expand_vars(a, extra) for a in jvm]
         if not any(a.startswith("-Dfile.encoding=") for a in jvm):
             jvm = ["-Dfile.encoding=UTF-8"] + jvm
+        jvm = _with_java_render_args(jvm)
         argv = [str(java or "java")] + jvm + ["-jar", str(tool_path)] + [
             paths.expand_vars(a, extra) for a in args
         ]
@@ -292,6 +312,7 @@ def build_plan(tool: dict[str, Any], params_override: str | None = None) -> dict
             cwd = custom_cwd
         if not any(a.startswith("-Dfile.encoding=") for a in jvm_args):
             jvm_args = ["-Dfile.encoding=UTF-8"] + jvm_args
+        jvm_args = _with_java_render_args(jvm_args)
         argv = [str(java)] + jvm_args + ["-jar", str(tool_path)] + program_args
     elif tool_type == "exe":
         program_args = _expand_args(program_args)
@@ -421,8 +442,16 @@ def launch(tool: dict[str, Any], params_override: str | None = None, admin: bool
         url = plan.get("url") or ""
         if not url:
             raise RuntimeError("网页地址为空")
-        # Prefer an Edge app window (same look as the toolbox, no address bar);
-        # fall back to the default browser when Edge is unavailable.
+        # Prefer the toolbox's own WebView2 window, then an Edge app window
+        # (no address bar), then the default browser.
+        try:
+            site_host = urlsplit(url).hostname or ""
+        except ValueError:
+            site_host = ""
+        if os.name == "nt" and winutil.open_native_window(
+                url, tool.get("name") or "网页", storage_key=site_host):
+            return {"ok": True, "pid": 0, "command": url, "mode": "web", "admin": False,
+                    "window": True, "native": True}
         if os.name == "nt" and winutil.open_url_window(url):
             return {"ok": True, "pid": 0, "command": url, "mode": "web", "admin": False,
                     "window": True}
