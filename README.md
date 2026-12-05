@@ -4,6 +4,7 @@
 
 by：沐青序
 开源地址：<https://github.com/hubdocqwe/zhiheng-toolbox>
+版本发布：<https://github.com/hubdocqwe/zhiheng-toolbox/releases>
 当前版本：1.6.2（变更明细见 [CHANGELOG.md](CHANGELOG.md)）
 
 > **仓库说明**：本仓库是「智恒工具箱 / ZHSS Toolbox」的**源码仓库**（对应完整版 1.6.2），只包含程序源码与配置模板。受体积限制，`runtime/`（便携 Python / Java 运行时）与 `tools/`（工具本体）不随仓库分发，仓库中仅保留空目录占位；完整可运行版本请使用作者打包的迁移包（`智恒工具箱.exe` / `智恒工具箱 - 精简版.exe`）。
